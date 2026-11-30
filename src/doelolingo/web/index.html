@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doelolingo</title>
+<style>
+  :root {
+    --bg: rgba(173, 216, 230, 0.5); --card: #ffffff; --text: #1f2430; --muted: #5d6475;
+    --accent: #2f6fed; --accent-text: #ffffff; --border: #d5d9e2;
+    --danger: #b42318; --danger-bg: #fdecea; --warn-bg: #fff4d6; --warn-border: #e0b84c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14161c; --card: #1e212a; --text: #e8eaf0; --muted: #a0a7b8;
+      --accent: #6b9bff; --accent-text: #0e1220; --border: #343846;
+      --danger: #ff8a80; --danger-bg: #3a1e1b; --warn-bg: #3a3118; --warn-border: #8a7430;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; justify-content: center; align-items: flex-start;
+    background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.5;
+  }
+  main {
+    width: 100%; max-width: 760px; margin: 4vh 16px 32px; padding: 28px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  }
+  h1 { font-size: 1.8rem; margin: 0 0 4px; }
+  h2 { font-size: 1.2rem; margin: 24px 0 10px; }
+  h3 { font-size: 1.05rem; margin: 0; }
+  h1:focus, h2:focus { outline: none; }
+  p { margin: 0 0 12px; }
+  a { color: var(--accent); }
+  .muted { color: var(--muted); font-size: 0.9rem; }
+  label { display: block; font-weight: 600; margin: 14px 0 4px; }
+  input[type=text], input[type=date], input[type=number], textarea {
+    width: 100%; font: inherit; padding: 8px 10px; color: var(--text); background: transparent;
+    border: 1px solid var(--border); border-radius: 8px;
+  }
+  textarea { min-height: 80px; resize: vertical; }
+  button {
+    font: inherit; padding: 8px 16px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--border); background: transparent; color: var(--text);
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  button.small { padding: 2px 9px; }
+  button.danger { color: var(--danger); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visible {
+    outline: 3px solid var(--accent); outline-offset: 2px;
+  }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > input { flex: 1; }
+  .between { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .card { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin: 10px 0; }
+  .card.link { display: block; text-decoration: none; color: inherit; }
+  .card.link:hover { border-color: var(--accent); }
+  .steps { margin: 8px 0 0 12px; display: grid; gap: 6px; }
+  .tpl { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+  .option {
+    display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; cursor: pointer;
+    border: 1px solid var(--border); border-radius: 8px; font-weight: 400; margin: 0;
+  }
+  .option:has(input:checked) { border-color: var(--accent); background: rgba(47, 111, 237, 0.1); }
+  .error { color: var(--danger); font-size: 0.9rem; margin-top: 4px; }
+  .box { padding: 10px 14px; border-radius: 8px; margin: 12px 0; border: 1px solid var(--border); }
+  .box.error-box { background: var(--danger-bg); border-color: var(--danger); color: var(--danger); }
+  .box.warn { background: var(--warn-bg); border-color: var(--warn-border); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  th { font-size: 0.85rem; color: var(--muted); }
+  td input[type=date] { width: auto; }
+  .tag { font-size: 0.75rem; padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; }
+  .spacer { margin-top: 20px; }
+</style>
+</head>
+<body>
+<main id="app" aria-live="polite"></main>
+
+<script>
+"use strict";
+
+const app = document.getElementById("app");
+
+// --- helpers -------------------------------------------------------------------------------
+// All user text is written with textContent / text nodes, never as HTML (NFR-005).
+
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(props)) {
+    if (name === "class") node.className = value;
+    else if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
+    else if (name.startsWith("aria-") || name === "role") node.setAttribute(name, value);
+    else node[name] = value;
+  }
+  for (const child of children) if (child !== null && child !== undefined) node.append(child);
+  return node;
+}
+
+// Replace the page content. Empty slots (null, undefined, false) are skipped: handing them to
+// replaceChildren directly would write the text "null" on the page.
+function render(...nodes) {
+  app.replaceChildren(...nodes.filter((node) => node !== null && node !== undefined && node !== false));
+}
+
+function uuid() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
+function formatDate(iso) {
+  if (!iso) return "";
+  return new Date(iso + "T00:00:00").toLocaleDateString("nl-NL", {
+    day: "numeric", month: "long", year: "numeric",
+  });
+}
+
+function todayIso() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+async function api(method, url, body) {
+  let response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw Object.assign(
+      new Error("Opslaan is niet gelukt. Controleer of Doelolingo nog draait; je invoer blijft staan."),
+      { errors: null },
+    );
+  }
+  let data = null;
+  try { data = await response.json(); } catch { /* no JSON body */ }
+  if (!response.ok) {
+    throw Object.assign(new Error((data && data.error) || "Er ging iets mis."), {
+      errors: (data && data.errors) || null,
+    });
+  }
+  return data;
+}
+
+function focusHeading(heading) {
+  heading.tabIndex = -1;
+  heading.focus();
+}
+
+// --- routing -------------------------------------------------------------------------------
+
+let view = null;
+let formDirty = false;
+let reverting = false;
+
+window.addEventListener("hashchange", () => {
+  if (reverting) { reverting = false; return; }
+  if (view === "new" && formDirty && location.hash !== "#/new") {
+    // EC-7: warn before the user loses what they typed.
+    if (!confirm("Je hebt niet-opgeslagen invoer. Weet je zeker dat je weg wilt?")) {
+      reverting = true;
+      location.hash = "#/new";
+      return;
+    }
+  }
+  formDirty = false;
+  route();
+});
+
+window.addEventListener("beforeunload", (event) => {
+  if (formDirty) { event.preventDefault(); event.returnValue = ""; }
+});
+
+function route() {
+  const hash = location.hash || "#/";
+  const goal = hash.match(/^#\/goal\/([0-9a-f-]{36})$/i);
+  if (hash === "#/new") showNew();
+  else if (goal) showGoal(goal[1]);
+  else showList();
+}
+
+function showFatal(error) {
+  view = "error";
+  render(
+    el("h1", {}, "Doelolingo"),
+    el("div", { class: "box error-box", role: "alert" }, error.message),
+    el("p", {}, el("a", { href: "#/" }, "Terug naar je doelen")),
+  );
+}
+
+// --- list ----------------------------------------------------------------------------------
+
+async function showList() {
+  view = "list";
+  let goals;
+  try { goals = await api("GET", "/api/goals"); } catch (error) { return showFatal(error); }
+
+  const title = el("h1", {}, "Doelolingo");
+  render(
+    el("div", { class: "between" },
+      el("div", {}, title, el("p", { class: "muted" }, "Splits een groot doel op in kleine stappen.")),
+      el("button", { class: "primary", type: "button", onclick: () => { location.hash = "#/new"; } }, "Nieuw doel"),
+    ),
+  );
+  if (goals.length === 0) {
+    app.append(el("p", { class: "muted spacer" }, "Je hebt nog geen doelen. Maak je eerste doel aan."));
+  }
+  for (const goal of goals) {
+    app.append(
+      el("a", { class: "card link", href: `#/goal/${goal.id}` },
+        el("h3", {}, goal.title),
+        el("div", {}, goal.reason),
+        el("div", { class: "muted" },
+          (goal.endDate ? `Einddatum ${formatDate(goal.endDate)}` : "Geen einddatum") +
+          ` · ${goal.milestoneCount} mijlpalen · ${goal.stepCount} stappen`),
+      ),
+    );
+  }
+  focusHeading(title);
+}
+
+// --- new goal ------------------------------------------------------------------------------
+
+async function showNew() {
+  view = "new";
+  formDirty = false;
+  let templates;
+  try { templates = await api("GET", "/api/templates"); } catch (error) { return showFatal(error); }
+
+  const form = {
+    title: "", reason: "", endDate: "", templateId: null, suggestedEndDate: "",
+    milestones: [], clientToken: uuid(),
+  };
+  const touch = () => { formDirty = true; };
+  let firstRender = true;
+
+  function chooseTemplate(id) {
+    if (id === null) { form.templateId = null; touch(); renderForm(); return; }
+    const template = templates.find((t) => t.id === id);
+    const hasContent = form.milestones.some((m) => m.title.trim() || m.steps.some((s) => s.title.trim()));
+    // EC-6: never overwrite what the user typed without asking.
+    if (hasContent && !confirm("Het sjabloon overschrijft de mijlpalen en stappen die je al hebt ingevuld. Doorgaan?")) {
+      renderForm();
+      return;
+    }
+    form.templateId = id;
+    form.milestones = template.milestones.map((m) => ({
+      title: m.title, targetDate: "", steps: m.steps.map((s) => ({ title: s.title })),
+    }));
+    if (!form.endDate || form.endDate === form.suggestedEndDate) form.endDate = template.suggestedEndDate;
+    form.suggestedEndDate = template.suggestedEndDate;
+    touch();
+    renderForm();
+  }
+
+  function fieldError(errors, key) {
+    return errors[key] ? el("div", { class: "error" }, errors[key]) : null;
+  }
+
+  function moveItem(list, index, offset) {
+    const target = index + offset;
+    if (target < 0 || target >= list.length) return;
+    [list[index], list[target]] = [list[target], list[index]];
+    touch();
+    renderForm();
+  }
+
+  async function save(button) {
+    button.disabled = true; // EC-3: no second click while the first one is being saved
+    const payload = {
+      title: form.title, reason: form.reason, endDate: form.endDate || null,
+      templateId: form.templateId, clientToken: form.clientToken,
+      milestones: form.milestones.map((m) => ({
+        title: m.title, targetDate: m.targetDate || null, steps: m.steps.map((s) => ({ title: s.title })),
+      })),
+    };
+    try {
+      const goal = await api("POST", "/api/goals", payload);
+      formDirty = false;
+      location.hash = `#/goal/${goal.id}`;
+    } catch (error) {
+      renderForm(error.errors || { _: error.message }); // EC-8: the input stays in place
+    }
+  }
+
+  function renderForm(errors = {}) {
+    const heading = el("h1", {}, "Nieuw doel");
+    const messages = Object.values(errors);
+
+    const templateOptions = [{ id: null, name: "Geen sjabloon" }, ...templates].map((t) =>
+      el("label", { class: "option" },
+        el("input", {
+          type: "radio", name: "template", checked: form.templateId === t.id,
+          onchange: () => chooseTemplate(t.id),
+        }),
+        t.name),
+    );
+
+    const milestoneCards = form.milestones.map((milestone, mi) => {
+      const prefix = `milestones[${mi}]`;
+      const stepRows = milestone.steps.map((step, si) =>
+        el("div", {},
+          el("div", { class: "row" },
+            el("input", {
+              type: "text", value: step.title, placeholder: "Titel van de stap", "aria-label": "Titel van de stap",
+              oninput: (e) => { step.title = e.target.value; touch(); },
+            }),
+            el("button", { class: "small", type: "button", title: "Omhoog", "aria-label": "Stap omhoog", disabled: si === 0, onclick: () => moveItem(milestone.steps, si, -1) }, "↑"),
+            el("button", { class: "small", type: "button", title: "Omlaag", "aria-label": "Stap omlaag", disabled: si === milestone.steps.length - 1, onclick: () => moveItem(milestone.steps, si, 1) }, "↓"),
+            el("button", { class: "small danger", type: "button", "aria-label": "Stap verwijderen", onclick: () => { milestone.steps.splice(si, 1); touch(); renderForm(); } }, "✕"),
+          ),
+          fieldError(errors, `${prefix}.steps[${si}].title`),
+        ),
+      );
+      return el("div", { class: "card" },
+        el("div", { class: "row" },
+          el("input", {
+            type: "text", value: milestone.title, placeholder: "Titel van de mijlpaal", "aria-label": "Titel van de mijlpaal",
+            oninput: (e) => { milestone.title = e.target.value; touch(); },
+          }),
+          el("input", {
+            type: "date", value: milestone.targetDate, "aria-label": "Streefdatum van de mijlpaal (optioneel)",
+            max: form.endDate || "", style: "flex: 0 0 auto; width: auto;",
+            oninput: (e) => { milestone.targetDate = e.target.value; touch(); },
+          }),
+          el("button", { class: "small", type: "button", "aria-label": "Mijlpaal omhoog", disabled: mi === 0, onclick: () => moveItem(form.milestones, mi, -1) }, "↑"),
+          el("button", { class: "small", type: "button", "aria-label": "Mijlpaal omlaag", disabled: mi === form.milestones.length - 1, onclick: () => moveItem(form.milestones, mi, 1) }, "↓"),
+          el("button", { class: "small danger", type: "button", "aria-label": "Mijlpaal verwijderen", onclick: () => { form.milestones.splice(mi, 1); touch(); renderForm(); } }, "✕"),
+        ),
+        fieldError(errors, `${prefix}.title`),
+        fieldError(errors, `${prefix}.targetDate`),
+        el("div", { class: "steps" },
+          ...stepRows,
+          el("div", {}, el("button", { class: "small", type: "button", onclick: () => { milestone.steps.push({ title: "" }); touch(); renderForm(); } }, "+ Stap")),
+        ),
+      );
+    });
+
+    const saveButton = el("button", { class: "primary", type: "button" }, "Opslaan");
+    saveButton.addEventListener("click", () => save(saveButton));
+
+    render(
+      el("p", {}, el("a", { href: "#/" }, "← Terug naar je doelen")),
+      heading,
+      messages.length
+        ? el("div", { class: "box error-box", role: "alert" },
+            el("strong", {}, "Het doel is nog niet opgeslagen:"),
+            el("ul", {}, ...messages.map((m) => el("li", {}, m))))
+        : null,
+      el("fieldset", { style: "border:0;padding:0;margin:14px 0 0;" },
+        el("legend", { style: "font-weight:600;" }, "Begin met een sjabloon (optioneel)"),
+        el("div", { class: "tpl" }, ...templateOptions),
+      ),
+      el("label", { htmlFor: "title" }, "Wat is je doel?"),
+      el("input", { id: "title", type: "text", value: form.title, maxLength: 400, oninput: (e) => { form.title = e.target.value; touch(); } }),
+      fieldError(errors, "title"),
+      el("label", { htmlFor: "reason" }, "Waarom wil je dit?"),
+      el("textarea", { id: "reason", value: form.reason, oninput: (e) => { form.reason = e.target.value; touch(); } }),
+      fieldError(errors, "reason"),
+      el("label", { htmlFor: "endDate" }, "Einddatum (optioneel)"),
+      el("input", {
+        id: "endDate", type: "date", value: form.endDate, min: todayIso(), style: "width:auto;",
+        oninput: (e) => { form.endDate = e.target.value; touch(); },
+      }),
+      el("div", { class: "muted" }, "Zonder einddatum plant Doelolingo je stappen over de eerstvolgende 12 weken."),
+      fieldError(errors, "endDate"),
+      el("h2", {}, "Mijlpalen en stappen"),
+      ...milestoneCards,
+      el("button", { type: "button", onclick: () => { form.milestones.push({ title: "", targetDate: "", steps: [] }); touch(); renderForm(); } }, "+ Mijlpaal"),
+      el("div", { class: "spacer between" },
+        el("button", { type: "button", onclick: () => { location.hash = "#/"; } }, "Annuleren"),
+        saveButton,
+      ),
+    );
+    if (messages.length) window.scrollTo(0, 0);
+    else if (firstRender) focusHeading(heading); // only on arrival, not after every edit
+    firstRender = false;
+  }
+
+  renderForm();
+}
+
+// --- goal detail and planning --------------------------------------------------------------
+
+async function showGoal(goalId) {
+  view = "goal";
+  const scrollY = window.scrollY;
+  let goal;
+  let plan;
+  try {
+    [goal, plan] = await Promise.all([api("GET", `/api/goals/${goalId}`), api("GET", `/api/goals/${goalId}/plan`)]);
+  } catch (error) { return showFatal(error); }
+
+  const alertBox = el("div", { class: "box error-box", role: "alert", hidden: true });
+  const showAlert = (message) => { alertBox.textContent = message; alertBox.hidden = false; alertBox.scrollIntoView({ block: "nearest" }); };
+
+  // Run a change, then reload the page so the screen always shows what is stored.
+  async function change(action) {
+    try { await action(); } catch (error) {
+      const message = error.errors ? Object.values(error.errors).join(" ") : error.message;
+      showAlert(message);
+      return;
+    }
+    await showGoal(goalId);
+  }
+
+  const reorder = (items, index, offset) => {
+    const order = items.map((item) => item.id);
+    const target = index + offset;
+    [order[index], order[target]] = [order[target], order[index]];
+    return order;
+  };
+
+  const heading = el("h1", {}, goal.title);
+
+  const milestoneCards = goal.milestones.map((milestone, mi) => {
+    const stepRows = milestone.steps.map((step, si) =>
+      el("div", { class: "row" },
+        el("input", {
+          type: "text", value: step.title, "aria-label": "Titel van de stap",
+          onchange: (e) => change(() => api("PATCH", `/api/steps/${step.id}`, { title: e.target.value })),
+        }),
+        el("button", { class: "small", type: "button", "aria-label": "Stap omhoog", disabled: si === 0,
+          onclick: () => change(() => api("POST", `/api/milestones/${milestone.id}/steps/reorder`, { order: reorder(milestone.steps, si, -1) })) }, "↑"),
+        el("button", { class: "small", type: "button", "aria-label": "Stap omlaag", disabled: si === milestone.steps.length - 1,
+          onclick: () => change(() => api("POST", `/api/milestones/${milestone.id}/steps/reorder`, { order: reorder(milestone.steps, si, 1) })) }, "↓"),
+        el("button", { class: "small danger", type: "button", "aria-label": "Stap verwijderen",
+          onclick: () => change(() => api("DELETE", `/api/steps/${step.id}`)) }, "✕"),
+      ),
+    );
+
+    const newStep = el("input", { type: "text", placeholder: "Nieuwe stap", "aria-label": "Titel van een nieuwe stap" });
+    const addStep = () => change(() => api("POST", `/api/milestones/${milestone.id}/steps`, { title: newStep.value }));
+    newStep.addEventListener("keydown", (e) => { if (e.key === "Enter") addStep(); });
+
+    return el("div", { class: "card" },
+      el("div", { class: "row" },
+        el("input", {
+          type: "text", value: milestone.title, "aria-label": "Titel van de mijlpaal", style: "font-weight:600;",
+          onchange: (e) => change(() => api("PATCH", `/api/milestones/${milestone.id}`, { title: e.target.value })),
+        }),
+        el("input", {
+          type: "date", value: milestone.targetDate || "", max: goal.endDate || "", "aria-label": "Streefdatum van de mijlpaal",
+          style: "flex: 0 0 auto; width: auto;",
+          onchange: (e) => change(() => api("PATCH", `/api/milestones/${milestone.id}`, { targetDate: e.target.value || null })),
+        }),
+        el("button", { class: "small", type: "button", "aria-label": "Mijlpaal omhoog", disabled: mi === 0,
+          onclick: () => change(() => api("POST", `/api/goals/${goalId}/milestones/reorder`, { order: reorder(goal.milestones, mi, -1) })) }, "↑"),
+        el("button", { class: "small", type: "button", "aria-label": "Mijlpaal omlaag", disabled: mi === goal.milestones.length - 1,
+          onclick: () => change(() => api("POST", `/api/goals/${goalId}/milestones/reorder`, { order: reorder(goal.milestones, mi, 1) })) }, "↓"),
+        el("button", { class: "small danger", type: "button", "aria-label": "Mijlpaal verwijderen",
+          onclick: () => {
+            const n = milestone.steps.length;
+            const extra = n ? ` De ${n} bijbehorende stap${n === 1 ? "" : "pen"} verdwijnen ook.` : "";
+            if (confirm(`Mijlpaal "${milestone.title}" verwijderen?${extra}`)) {
+              change(() => api("DELETE", `/api/milestones/${milestone.id}`));
+            }
+          } }, "✕"),
+      ),
+      el("div", { class: "steps" },
+        ...stepRows,
+        el("div", { class: "row" }, newStep, el("button", { class: "small", type: "button", onclick: addStep }, "+ Stap")),
+      ),
+    );
+  });
+
+  const newMilestoneTitle = el("input", { type: "text", placeholder: "Nieuwe mijlpaal", "aria-label": "Titel van een nieuwe mijlpaal" });
+  const newMilestoneDate = el("input", { type: "date", max: goal.endDate || "", "aria-label": "Streefdatum (optioneel)", style: "flex: 0 0 auto; width: auto;" });
+  const addMilestone = () => change(() => api("POST", `/api/goals/${goalId}/milestones`, {
+    title: newMilestoneTitle.value, targetDate: newMilestoneDate.value || null,
+  }));
+  newMilestoneTitle.addEventListener("keydown", (e) => { if (e.key === "Enter") addMilestone(); });
+
+  render(
+    el("p", {}, el("a", { href: "#/" }, "← Terug naar je doelen")),
+    heading,
+    el("p", {}, el("strong", {}, "Waarom: "), goal.reason),
+    el("p", { class: "muted" }, goal.endDate ? `Einddatum ${formatDate(goal.endDate)}` : "Geen einddatum"),
+    alertBox,
+    el("h2", {}, "Mijlpalen en stappen"),
+    goal.milestones.length === 0 ? el("p", { class: "muted" }, "Dit doel heeft nog geen mijlpalen. Voeg er hieronder een toe.") : null,
+    ...milestoneCards,
+    el("div", { class: "row" }, newMilestoneTitle, newMilestoneDate,
+      el("button", { type: "button", onclick: addMilestone }, "+ Mijlpaal")),
+    renderPlan(goal, plan, change),
+  );
+  focusHeading(heading);
+  window.scrollTo(0, scrollY);
+}
+
+function renderPlan(goal, plan, change) {
+  const section = el("section", {}, el("h2", {}, "Planning"));
+
+  if (plan.steps.length === 0) {
+    // SC-020: no empty planning, a hint instead
+    section.append(el("p", { class: "muted" }, "Voeg eerst stappen toe om een planning te zien."));
+    return section;
+  }
+
+  if (plan.hasEndDate) {
+    section.append(el("p", { class: "muted" },
+      `De stappen zijn verdeeld van ${formatDate(plan.periodStart)} tot en met ${formatDate(plan.periodEnd)} (${plan.days} dagen).`));
+  } else {
+    const weeks = Math.max(1, Math.round(plan.planningPeriodDays / 7));
+    const weeksInput = el("input", { type: "number", min: 1, max: 520, value: weeks, "aria-label": "Planningsperiode in weken", style: "width: 6rem;" });
+    section.append(
+      el("p", { class: "muted" },
+        `Dit doel heeft geen einddatum. De stappen zijn verdeeld over de eerstvolgende ${weeks} weken` +
+        `${plan.isDefaultPeriod ? " (de standaardperiode)" : ""}.`),
+      el("div", { class: "row" },
+        el("label", { htmlFor: "weeks", style: "margin:0;" }, "Planningsperiode (weken)"),
+        Object.assign(weeksInput, { id: "weeks" }),
+        el("button", { type: "button", onclick: () => change(() => api("PUT", `/api/goals/${goal.id}/planning-period`, { days: Math.round(Number(weeksInput.value)) * 7 })) }, "Opslaan"),
+      ),
+    );
+  }
+
+  if (plan.tooTight) {
+    section.append(el("div", { class: "box warn", role: "alert" },
+      "Let op: de tijd is krap. Er staan gemiddeld meer dan twee stappen per dag gepland."));
+  }
+
+  const rows = plan.steps.map((step) => {
+    const dateInput = el("input", {
+      type: "date", value: step.plannedDate, min: todayIso(), max: plan.hasEndDate ? plan.periodEnd : "",
+      "aria-label": `Datum voor ${step.title}`,
+      onchange: (e) => change(() => api("PUT", `/api/steps/${step.id}/planned-date`, { date: e.target.value || null })),
+    });
+    return el("tr", {},
+      el("td", {}, dateInput),
+      el("td", {}, step.title, step.isManual ? el("span", { class: "tag", style: "margin-left:8px;" }, "zelf gekozen") : null),
+      el("td", { class: "muted" }, step.milestoneTitle),
+      el("td", {}, step.isManual
+        ? el("button", { class: "small", type: "button", onclick: () => change(() => api("PUT", `/api/steps/${step.id}/planned-date`, { date: null })) }, "Voorstel herstellen")
+        : null),
+    );
+  });
+  section.append(
+    el("table", {},
+      el("thead", {}, el("tr", {}, el("th", {}, "Datum"), el("th", {}, "Stap"), el("th", {}, "Mijlpaal"), el("th", {}, ""))),
+      el("tbody", {}, ...rows),
+    ),
+  );
+  return section;
+}
+
+route();
+</script>
+</body>
+</html>
