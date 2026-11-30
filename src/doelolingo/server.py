@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from doelolingo.domain import NotFoundError, ValidationError
+from doelolingo.domain import ConfirmationRequired, NotFoundError, ValidationError
 from doelolingo.repository import Repository
 from doelolingo.service import GoalService
 
@@ -113,6 +113,31 @@ def _delete_step(svc: GoalService, ids: tuple[str, ...], body: Any) -> tuple[int
     return 200, svc.delete_step(ids[0])
 
 
+@route("POST", f"/api/steps/{ID}/done")
+def _step_done(svc: GoalService, ids: tuple[str, ...], body: Any) -> tuple[int, Any]:
+    return 200, svc.mark_step_done(ids[0])
+
+
+@route("DELETE", f"/api/steps/{ID}/done")
+def _step_open(svc: GoalService, ids: tuple[str, ...], body: Any) -> tuple[int, Any]:
+    return 200, svc.mark_step_open(ids[0])
+
+
+@route("POST", f"/api/steps/{ID}/progress")
+def _step_entry(svc: GoalService, ids: tuple[str, ...], body: Any) -> tuple[int, Any]:
+    return 201, svc.add_step_entry(ids[0], body)
+
+
+@route("POST", f"/api/goals/{ID}/progress")
+def _log_progress(svc: GoalService, ids: tuple[str, ...], body: Any) -> tuple[int, Any]:
+    return 201, svc.log_progress(ids[0], body)
+
+
+@route("PUT", f"/api/goals/{ID}/tracking")
+def _tracking(svc: GoalService, ids: tuple[str, ...], body: Any) -> tuple[int, Any]:
+    return 200, svc.set_tracking(ids[0], body)
+
+
 @route("PUT", f"/api/steps/{ID}/planned-date")
 def _planned_date(svc: GoalService, ids: tuple[str, ...], body: Any) -> tuple[int, Any]:
     return 200, svc.set_planned_date(ids[0], body)
@@ -157,6 +182,8 @@ def make_handler(service: GoalService, index_html: Path) -> type[BaseHTTPRequest
                 self._send_json(400, {"errors": exc.errors})
             except NotFoundError as exc:
                 self._send_json(404, {"error": str(exc)})
+            except ConfirmationRequired as exc:
+                self._send_json(409, {"needsConfirmation": str(exc)})
             except _BadRequest as exc:
                 self._send_json(exc.status, {"error": exc.message})
             except Exception as exc:  # noqa: BLE001 - never leak internals to the browser

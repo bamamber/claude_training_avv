@@ -1,9 +1,13 @@
-"""Pure rules for Doelolingo: validation, templates and planning (docs/specs/001)."""
+"""Pure rules for Doelolingo: validation, templates, planning and progress.
+
+See docs/specs/001 (setting up a goal) and docs/specs/002 (keeping track of progress).
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 MAX_TITLE = 200
@@ -12,6 +16,33 @@ MAX_TOKEN = 100
 DEFAULT_PLANNING_PERIOD_DAYS = 84  # 12 weeks
 MAX_PLANNING_PERIOD_DAYS = 3650
 MAX_STEPS_PER_DAY = 2  # on average; more than this triggers the "too tight" warning
+
+MAX_UNIT = 50
+MAX_NOTE = 500
+MAX_AMOUNT = 1_000_000  # largest number a user can log or use as a target
+MOODS = ("zeer slecht", "slecht", "neutraal", "goed", "zeer goed")
+
+# The kind of goal decides the unit progress is logged in. Sport is logged as time spent, reading
+# in pages and saving in euros. "anders" has no fixed unit: the user types one, as in spec 002.
+GOAL_TYPES: dict[str, str | None] = {
+    "sport": "minuten",
+    "lezen": "pagina's",
+    "sparen": "euro's",
+    "anders": None,
+}
+DEFAULT_GOAL_TYPE = "anders"
+# A template picks a goal type in advance. The user can still change it.
+TEMPLATE_GOAL_TYPES = {"sportdoel": "sport", "spaardoel": "sparen", "studie": "anders"}
+
+
+def check_goal_type(errors: dict[str, str], value: Any) -> str | None:
+    """A goal type from the fixed list. Empty means "not given"."""
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str) or value not in GOAL_TYPES:
+        errors["goalType"] = "Kies een soort doel uit de lijst."
+        return None
+    return value
 
 
 class ValidationError(Exception):
@@ -24,6 +55,10 @@ class ValidationError(Exception):
 
 class NotFoundError(Exception):
     """The requested goal, milestone or step does not exist."""
+
+
+class ConfirmationRequired(Exception):
+    """The change is allowed, but only after the user has confirmed it (FR-016)."""
 
 
 # --- validation helpers ------------------------------------------------------------------------
@@ -73,6 +108,8 @@ def validate_goal(data: Any, today: date) -> dict[str, Any]:
     if template_id is not None and template_id not in TEMPLATES_BY_ID:
         errors["templateId"] = "Dit sjabloon bestaat niet."
 
+    goal_type = check_goal_type(errors, data.get("goalType")) or DEFAULT_GOAL_TYPE
+
     token = data.get("clientToken") or None
     if token is not None and (not isinstance(token, str) or len(token) > MAX_TOKEN):
         errors["clientToken"] = "Ongeldige invoer."
@@ -119,6 +156,8 @@ def validate_goal(data: Any, today: date) -> dict[str, Any]:
         "reason": reason,
         "end_date": end_date,
         "template_id": template_id,
+        "goal_type": goal_type,
+        "unit": GOAL_TYPES[goal_type],  # fixed for sport, reading and saving; none for "anders"
         "client_token": token,
         "milestones": milestones,
     }
@@ -188,6 +227,148 @@ def validate_order(order: Any, existing_ids: list[str]) -> list[str]:
     ):
         raise ValidationError({"order": "De volgorde is ongeldig."})
     return list(order)
+
+
+# --- progress (spec 002) -----------------------------------------------------------------------
+
+
+def parse_amount(errors: dict[str, str], key: str, label: str, value: Any) -> int | None:
+    """Parse a positive number with at most two decimals into whole hundredths.
+
+    Amounts are stored as integers so adding them up never produces rounding errors (NFR-005).
+    A comma is accepted as the decimal separator (EC-2). Empty input means "no amount".
+    """
+    if value is None or value == "":
+        return None
+    not_a_number = f"{label} moet een getal zijn."
+    if isinstance(value, bool) or not isinstance(value, int | float | str):
+        errors[key] = not_a_number
+        return None
+    try:
+        number = Decimal(str(value).strip().replace(",", "."))
+    except InvalidOperation:
+        errors[key] = not_a_number
+        return None
+    if not number.is_finite():
+        errors[key] = not_a_number
+    elif number <= 0:
+        errors[key] = f"{label} moet groter zijn dan nul."
+    elif number > MAX_AMOUNT:
+        errors[key] = f"{label} mag niet groter zijn dan {MAX_AMOUNT:,}.".replace(",", ".")
+    elif number != number.quantize(Decimal("0.01")):  # EC-3: never round silently
+        errors[key] = f"{label} mag maximaal twee decimalen hebben."
+    else:
+        return int(number * 100)
+    return None
+
+
+def format_amount(hundredths: int | None) -> str | None:
+    """Hundredths as text with the trailing zeros removed: 2050 -> "20.5", 1200 -> "12"."""
+    if hundredths is None:
+        return None
+    whole, fraction = divmod(hundredths, 100)
+    if fraction == 0:
+        return str(whole)
+    if fraction % 10 == 0:
+        return f"{whole}.{fraction // 10}"
+    return f"{whole}.{fraction:02d}"
+
+
+def validate_tracking(data: Any, current_type: str = DEFAULT_GOAL_TYPE) -> dict[str, Any]:
+    """Goal type, unit and optional target value of a goal (FR-005, FR-017).
+
+    `confirm` is the user's answer to the warning of FR-016.
+
+    Without a `goalType` the goal keeps `current_type`. Sport, reading and saving have a fixed
+    unit, so a unit sent along with them is ignored. Only "anders" takes a free unit.
+    """
+    if not isinstance(data, dict):
+        raise ValidationError({"_": "Ongeldige invoer."})
+    errors: dict[str, str] = {}
+    goal_type = check_goal_type(errors, data.get("goalType")) or current_type
+    unit = GOAL_TYPES[goal_type]
+    if unit is None:
+        raw_unit = data.get("unit")
+        if raw_unit is not None and not isinstance(raw_unit, str):
+            errors["unit"] = "De eenheid moet tekst zijn."
+        elif isinstance(raw_unit, str) and raw_unit.strip():
+            unit = raw_unit.strip()
+            if len(unit) > MAX_UNIT:
+                errors["unit"] = f"De eenheid mag maximaal {MAX_UNIT} tekens bevatten."
+    target = parse_amount(errors, "targetValue", "De doelwaarde", data.get("targetValue"))
+    if target is not None and unit is None and "unit" not in errors:
+        errors["targetValue"] = "Een doelwaarde heeft een eenheid nodig."
+    if errors:
+        raise ValidationError(errors)
+    return {
+        "goal_type": goal_type,
+        "unit": unit,
+        "target_hundredths": target,
+        "confirm": data.get("confirm") is True,
+    }
+
+
+def validate_log_entry(data: Any, today: date) -> dict[str, Any]:
+    """A logged number for a goal, with an optional date, note and mood (FR-006, FR-007)."""
+    if not isinstance(data, dict):
+        raise ValidationError({"_": "Ongeldige invoer."})
+    errors: dict[str, str] = {}
+    value = parse_amount(errors, "value", "Het getal", data.get("value"))
+    if value is None and "value" not in errors:
+        errors["value"] = "Vul een getal in."
+    entry_date = check_date(errors, "date", "datum", data.get("date"))
+    if entry_date is None:
+        entry_date = today
+    elif entry_date > today:
+        errors["date"] = "De datum mag niet in de toekomst liggen."
+    note = _check_note(errors, data.get("note"))
+    mood = _check_mood(errors, data.get("mood"))
+    if errors:
+        raise ValidationError(errors)
+    return {"entry_date": entry_date, "value_hundredths": value, "note": note, "mood": mood}
+
+
+def validate_step_entry(data: Any, today: date) -> dict[str, Any]:
+    """A note and/or mood for a completed step (FR-009, FR-010). Dated today."""
+    if not isinstance(data, dict):
+        raise ValidationError({"_": "Ongeldige invoer."})
+    errors: dict[str, str] = {}
+    note = _check_note(errors, data.get("note"))
+    mood = _check_mood(errors, data.get("mood"))
+    if not errors and note is None and mood is None:
+        errors["note"] = "Vul een notitie in of kies een stemming."
+    if errors:
+        raise ValidationError(errors)
+    return {"entry_date": today, "value_hundredths": None, "note": note, "mood": mood}
+
+
+def _check_note(errors: dict[str, str], value: Any) -> str | None:
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str):
+        errors["note"] = "De notitie moet tekst zijn."
+        return None
+    note = value.strip()
+    if len(note) > MAX_NOTE:
+        errors["note"] = f"De notitie mag maximaal {MAX_NOTE} tekens bevatten."
+        return None
+    return note or None  # EC-8: whitespace only counts as no note
+
+
+def _check_mood(errors: dict[str, str], value: Any) -> str | None:
+    if value is None or value == "":
+        return None
+    if value not in MOODS:
+        errors["mood"] = "Kies een stemming uit de lijst."
+        return None
+    return value
+
+
+def progress_percent(done_steps: int, total_steps: int) -> int:
+    """Share of done steps, rounded down: 100 only when every step is done (FR-013)."""
+    if total_steps <= 0:
+        return 0
+    return done_steps * 100 // total_steps
 
 
 # --- templates ---------------------------------------------------------------------------------
@@ -299,6 +480,7 @@ def template_view(template: Template, today: date) -> dict[str, Any]:
         "name": template.name,
         "defaultDurationDays": template.default_duration_days,
         "suggestedEndDate": suggested.isoformat(),
+        "goalType": TEMPLATE_GOAL_TYPES.get(template.id, DEFAULT_GOAL_TYPE),
         "milestones": [
             {"title": title, "steps": [{"title": step} for step in steps]}
             for title, steps in template.milestones

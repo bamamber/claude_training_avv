@@ -74,6 +74,19 @@
   td input[type=date] { width: auto; }
   .tag { font-size: 0.75rem; padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; }
   .spacer { margin-top: 20px; }
+  [hidden] { display: none !important; }
+  select {
+    font: inherit; padding: 8px 10px; color: var(--text); background: transparent;
+    border: 1px solid var(--border); border-radius: 8px;
+  }
+  select option { color: #1f2430; }
+  .row > input[type=checkbox] { flex: 0 0 auto; width: 1.15rem; height: 1.15rem; accent-color: var(--accent); }
+  .done-title { text-decoration: line-through; color: var(--muted); }
+  .note-form { margin: 4px 0 8px 28px; display: grid; gap: 6px; }
+  .bar { height: 12px; border-radius: 999px; background: var(--border); overflow: hidden; margin: 6px 0 4px; }
+  .bar-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+  details { margin: 10px 0; }
+  summary { cursor: pointer; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -143,11 +156,48 @@ async function api(method, url, body) {
   let data = null;
   try { data = await response.json(); } catch { /* no JSON body */ }
   if (!response.ok) {
-    throw Object.assign(new Error((data && data.error) || "Er ging iets mis."), {
+    const confirmation = (data && data.needsConfirmation) || null;
+    throw Object.assign(new Error((data && data.error) || confirmation || "Er ging iets mis."), {
       errors: (data && data.errors) || null,
+      needsConfirmation: confirmation, // the server wants the user to confirm first (HTTP 409)
     });
   }
   return data;
+}
+
+const MOODS = ["zeer slecht", "slecht", "neutraal", "goed", "zeer goed"];
+
+// The kind of goal decides the unit progress is logged in. Keep in sync with GOAL_TYPES in domain.py.
+const GOAL_TYPES = [
+  { id: "sport", label: "Sport", unit: "minuten", hint: "Je logt gesporte tijd in minuten." },
+  { id: "lezen", label: "Lezen", unit: "pagina's", hint: "Je logt het aantal pagina's." },
+  { id: "sparen", label: "Sparen", unit: "euro's", hint: "Je logt bedragen in euro's." },
+  { id: "anders", label: "Anders", unit: null, hint: "Je kiest zelf een eenheid." },
+];
+const goalTypeInfo = (id) => GOAL_TYPES.find((type) => type.id === id) || GOAL_TYPES[GOAL_TYPES.length - 1];
+
+// A moment such as "1 dec. 2026, 14:05" (when something was filled in or ticked off).
+function formatDateTime(iso) {
+  if (!iso) return "";
+  return new Date(iso).toLocaleString("nl-NL", {
+    day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
+  });
+}
+
+// "20.5" from the server becomes "20,5" on screen.
+const formatNumber = (text) => (text === null || text === undefined ? "" : String(text).replace(".", ","));
+
+// The progress bar with the percentage as text, so it never depends on colour alone (FR-012, FR-014).
+function progressBlock({ percent, doneSteps, totalSteps }) {
+  return el("div", {},
+    el("div", { class: "between" }, el("strong", {}, "Voortgang"), el("span", {}, `${percent}%`)),
+    el("div", {
+      class: "bar", role: "progressbar", "aria-label": "Voortgang",
+      "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(percent),
+    }, el("div", { class: "bar-fill", style: `width: ${percent}%` })),
+    el("div", { class: "muted" },
+      totalSteps === 0 ? "Voeg stappen toe om je voortgang te zien." : `${doneSteps} van ${totalSteps} stappen gedaan`),
+  );
 }
 
 function focusHeading(heading) {
@@ -221,6 +271,7 @@ async function showList() {
         el("div", { class: "muted" },
           (goal.endDate ? `Einddatum ${formatDate(goal.endDate)}` : "Geen einddatum") +
           ` · ${goal.milestoneCount} mijlpalen · ${goal.stepCount} stappen`),
+        progressBlock({ percent: goal.percent, doneSteps: goal.doneStepCount, totalSteps: goal.stepCount }),
       ),
     );
   }
@@ -237,7 +288,7 @@ async function showNew() {
 
   const form = {
     title: "", reason: "", endDate: "", templateId: null, suggestedEndDate: "",
-    milestones: [], clientToken: uuid(),
+    goalType: "anders", milestones: [], clientToken: uuid(),
   };
   const touch = () => { formDirty = true; };
   let firstRender = true;
@@ -252,6 +303,7 @@ async function showNew() {
       return;
     }
     form.templateId = id;
+    form.goalType = template.goalType; // the template picks a kind of goal; the user can change it
     form.milestones = template.milestones.map((m) => ({
       title: m.title, targetDate: "", steps: m.steps.map((s) => ({ title: s.title })),
     }));
@@ -277,7 +329,7 @@ async function showNew() {
     button.disabled = true; // EC-3: no second click while the first one is being saved
     const payload = {
       title: form.title, reason: form.reason, endDate: form.endDate || null,
-      templateId: form.templateId, clientToken: form.clientToken,
+      templateId: form.templateId, goalType: form.goalType, clientToken: form.clientToken,
       milestones: form.milestones.map((m) => ({
         title: m.title, targetDate: m.targetDate || null, steps: m.steps.map((s) => ({ title: s.title })),
       })),
@@ -359,6 +411,18 @@ async function showNew() {
         el("legend", { style: "font-weight:600;" }, "Begin met een sjabloon (optioneel)"),
         el("div", { class: "tpl" }, ...templateOptions),
       ),
+      el("fieldset", { style: "border:0;padding:0;margin:14px 0 0;" },
+        el("legend", { style: "font-weight:600;" }, "Soort doel"),
+        el("div", { class: "tpl" }, ...GOAL_TYPES.map((type) =>
+          el("label", { class: "option" },
+            el("input", {
+              type: "radio", name: "goalType", checked: form.goalType === type.id,
+              onchange: () => { form.goalType = type.id; touch(); renderForm(); },
+            }),
+            type.label))),
+        el("div", { class: "muted" }, goalTypeInfo(form.goalType).hint),
+        fieldError(errors, "goalType"),
+      ),
       el("label", { htmlFor: "title" }, "Wat is je doel?"),
       el("input", { id: "title", type: "text", value: form.title, maxLength: 400, oninput: (e) => { form.title = e.target.value; touch(); } }),
       fieldError(errors, "title"),
@@ -422,20 +486,40 @@ async function showGoal(goalId) {
   const heading = el("h1", {}, goal.title);
 
   const milestoneCards = goal.milestones.map((milestone, mi) => {
-    const stepRows = milestone.steps.map((step, si) =>
-      el("div", { class: "row" },
+    const stepRows = milestone.steps.map((step, si) => {
+      // Note and mood for a completed step (FR-009, FR-010). Hidden until the user asks for it.
+      const noteText = el("textarea", { rows: 2, placeholder: "Notitie (optioneel)", "aria-label": "Notitie", maxLength: 600 });
+      const moodSelect = el("select", { "aria-label": "Stemming" },
+        el("option", { value: "" }, "Stemming (optioneel)"),
+        ...MOODS.map((m) => el("option", { value: m }, m)));
+      const noteForm = el("div", { class: "note-form", hidden: true },
+        noteText, moodSelect,
+        el("div", {}, el("button", { class: "small", type: "button",
+          onclick: () => change(() => api("POST", `/api/steps/${step.id}/progress`, { note: noteText.value, mood: moodSelect.value || null })) }, "Opslaan")));
+
+      return el("div", {}, el("div", { class: "row" },
         el("input", {
-          type: "text", value: step.title, "aria-label": "Titel van de stap",
+          type: "checkbox", checked: step.done, "aria-label": `Stap "${step.title}" is gedaan`,
+          title: step.completedAt ? `Afgevinkt op ${formatDateTime(step.completedAt)}` : "",
+          onchange: (e) => change(() => (e.target.checked
+            ? api("POST", `/api/steps/${step.id}/done`)
+            : api("DELETE", `/api/steps/${step.id}/done`))),
+        }),
+        el("input", {
+          type: "text", value: step.title, "aria-label": "Titel van de stap", class: step.done ? "done-title" : "",
           onchange: (e) => change(() => api("PATCH", `/api/steps/${step.id}`, { title: e.target.value })),
         }),
+        step.done
+          ? el("button", { class: "small", type: "button", onclick: () => { noteForm.hidden = !noteForm.hidden; } }, "Notitie")
+          : null,
         el("button", { class: "small", type: "button", "aria-label": "Stap omhoog", disabled: si === 0,
           onclick: () => change(() => api("POST", `/api/milestones/${milestone.id}/steps/reorder`, { order: reorder(milestone.steps, si, -1) })) }, "↑"),
         el("button", { class: "small", type: "button", "aria-label": "Stap omlaag", disabled: si === milestone.steps.length - 1,
           onclick: () => change(() => api("POST", `/api/milestones/${milestone.id}/steps/reorder`, { order: reorder(milestone.steps, si, 1) })) }, "↓"),
         el("button", { class: "small danger", type: "button", "aria-label": "Stap verwijderen",
           onclick: () => change(() => api("DELETE", `/api/steps/${step.id}`)) }, "✕"),
-      ),
-    );
+      ), noteForm);
+    });
 
     const newStep = el("input", { type: "text", placeholder: "Nieuwe stap", "aria-label": "Titel van een nieuwe stap" });
     const addStep = () => change(() => api("POST", `/api/milestones/${milestone.id}/steps`, { title: newStep.value }));
@@ -484,16 +568,113 @@ async function showGoal(goalId) {
     heading,
     el("p", {}, el("strong", {}, "Waarom: "), goal.reason),
     el("p", { class: "muted" }, goal.endDate ? `Einddatum ${formatDate(goal.endDate)}` : "Geen einddatum"),
+    progressBlock(goal.progress),
     alertBox,
     el("h2", {}, "Mijlpalen en stappen"),
     goal.milestones.length === 0 ? el("p", { class: "muted" }, "Dit doel heeft nog geen mijlpalen. Voeg er hieronder een toe.") : null,
     ...milestoneCards,
     el("div", { class: "row" }, newMilestoneTitle, newMilestoneDate,
       el("button", { type: "button", onclick: addMilestone }, "+ Mijlpaal")),
+    renderTracking(goal, change),
     renderPlan(goal, plan, change),
   );
   focusHeading(heading);
   window.scrollTo(0, scrollY);
+}
+
+// --- logging progress (spec 002) -----------------------------------------------------------
+
+function renderTracking(goal, change) {
+  const section = el("section", {}, el("h2", {}, "Voortgang loggen"));
+  const trackingUrl = `/api/goals/${goal.id}/tracking`;
+
+  // Kind of goal, unit and target value (FR-005, FR-017). Sport, reading and saving have a fixed
+  // unit; only "anders" takes a free one. Changing the unit of a goal that already has logged
+  // numbers asks for confirmation first (FR-016).
+  const typeSelect = el("select", { "aria-label": "Soort doel" },
+    ...GOAL_TYPES.map((type) => el("option", { value: type.id, selected: type.id === goal.goalType }, type.label)));
+  const unitInput = el("input", { type: "text", value: goal.goalType === "anders" ? goal.unit || "" : "", maxLength: 50,
+    placeholder: "Eenheid, bijvoorbeeld kilometers", "aria-label": "Eenheid" });
+  const targetInput = el("input", { type: "text", inputMode: "decimal", value: formatNumber(goal.targetValue),
+    placeholder: "Doelwaarde (optioneel)", "aria-label": "Doelwaarde" });
+  const unitHint = el("div", { class: "muted", style: "margin-top:6px;" });
+  const syncType = () => {
+    const info = goalTypeInfo(typeSelect.value);
+    unitInput.hidden = info.unit !== null; // a fixed unit needs no input
+    unitHint.textContent = info.unit ? `Eenheid: ${info.unit}. ${info.hint}` : info.hint;
+  };
+  typeSelect.addEventListener("change", syncType);
+  syncType();
+  const saveTracking = () => change(async () => {
+    const body = { goalType: typeSelect.value, unit: unitInput.value, targetValue: targetInput.value || null };
+    try {
+      await api("PUT", trackingUrl, body);
+    } catch (error) {
+      if (!error.needsConfirmation) throw error;
+      if (!confirm(`${error.needsConfirmation} Doorgaan?`)) return;
+      await api("PUT", trackingUrl, { ...body, confirm: true });
+    }
+  });
+  const unitForm = el("details", { open: !goal.unit },
+    el("summary", {}, goal.unit ? "Soort doel, eenheid en doelwaarde wijzigen" : "Eenheid instellen"),
+    el("div", { class: "row", style: "margin-top:8px;" }, typeSelect, unitInput, targetInput,
+      el("button", { type: "button", onclick: saveTracking }, "Opslaan")),
+    unitHint,
+  );
+
+  if (!goal.unit) {
+    // SC-019: numbers can only be logged once the goal has a unit
+    section.append(
+      el("p", { class: "muted" }, "Stel eerst een eenheid in om getallen te loggen, bijvoorbeeld kilometers, euro's of pagina's."),
+      unitForm,
+      entriesTable(goal), // notes of completed steps are shown even without a unit
+    );
+    return section;
+  }
+
+  const { loggedTotal, targetValue } = goal.progress;
+  section.append(
+    el("p", {}, el("strong", {}, "Gelogd: "),
+      `${formatNumber(loggedTotal)}${targetValue ? ` van ${formatNumber(targetValue)}` : ""} ${goal.unit}`),
+    unitForm,
+  );
+
+  const valueInput = el("input", { type: "text", inputMode: "decimal", placeholder: `Getal in ${goal.unit}`, "aria-label": "Getal", style: "max-width: 9rem;" });
+  const dateInput = el("input", { type: "date", value: todayIso(), max: todayIso(), "aria-label": "Datum", style: "flex: 0 0 auto; width: auto;" });
+  const noteInput = el("input", { type: "text", placeholder: "Notitie (optioneel)", "aria-label": "Notitie", maxLength: 600 });
+  const moodSelect = el("select", { "aria-label": "Stemming" },
+    el("option", { value: "" }, "Stemming (optioneel)"),
+    ...MOODS.map((m) => el("option", { value: m }, m)));
+  const logIt = () => change(() => api("POST", `/api/goals/${goal.id}/progress`, {
+    value: valueInput.value, date: dateInput.value || null, note: noteInput.value, mood: moodSelect.value || null,
+  }));
+  valueInput.addEventListener("keydown", (e) => { if (e.key === "Enter") logIt(); });
+  section.append(
+    el("div", { class: "row", style: "margin: 10px 0;" }, valueInput, dateInput, moodSelect),
+    el("div", { class: "row" }, noteInput, el("button", { class: "primary", type: "button", onclick: logIt }, "Loggen")),
+  );
+
+  section.append(entriesTable(goal));
+  return section;
+}
+
+// Everything the user has logged: numbers, notes and moods, newest day first. An empty div when
+// there is nothing yet (never null: append(null) would write the text "null" on the page).
+function entriesTable(goal) {
+  if (goal.entries.length === 0) return el("div");
+  const rows = goal.entries.map((entry) => el("tr", {},
+    el("td", {}, formatDate(entry.date)),
+    el("td", {}, entry.value ? `${formatNumber(entry.value)} ${goal.unit || ""}` : ""),
+    el("td", {}, entry.mood || ""),
+    el("td", {}, entry.note || "", entry.stepTitle ? el("span", { class: "muted" }, `${entry.note ? " · " : ""}stap: ${entry.stepTitle}`) : null),
+    el("td", { class: "muted" }, formatDateTime(entry.filledInAt)),
+  ));
+  return el("div", {},
+    el("h3", { style: "margin-top: 16px;" }, "Wat je hebt vastgelegd"),
+    el("table", {},
+      el("thead", {}, el("tr", {}, el("th", {}, "Datum"), el("th", {}, "Getal"), el("th", {}, "Stemming"), el("th", {}, "Notitie"), el("th", {}, "Ingevuld op"))),
+      el("tbody", {}, ...rows)),
+  );
 }
 
 function renderPlan(goal, plan, change) {

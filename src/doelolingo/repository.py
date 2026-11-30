@@ -1,7 +1,10 @@
-"""SQLite storage for goals, milestones and steps.
+"""SQLite storage for goals, milestones, steps and progress.
 
 Every public method runs in one transaction, so saving a goal together with the milestones and
 steps of a template either succeeds completely or not at all (NFR-003).
+
+The schema is versioned with `PRAGMA user_version`. A database made by an older version of the
+app is upgraded in place when it is opened, without losing any data.
 """
 
 from __future__ import annotations
@@ -46,6 +49,31 @@ CREATE INDEX IF NOT EXISTS idx_milestones_goal ON milestones(goal_id);
 CREATE INDEX IF NOT EXISTS idx_steps_milestone ON steps(milestone_id);
 """
 
+# Version 1 is SCHEMA above (spec 001). Each later version lists the statements that upgrade the
+# previous one. Amounts are stored as whole hundredths so sums are exact.
+MIGRATIONS = {
+    2: (  # spec 002: progress
+        "ALTER TABLE goals ADD COLUMN unit TEXT",
+        "ALTER TABLE goals ADD COLUMN target_hundredths INTEGER",
+        "ALTER TABLE steps ADD COLUMN completed_at TEXT",
+        """CREATE TABLE progress_entries (
+            id TEXT PRIMARY KEY,
+            goal_id TEXT NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+            step_id TEXT REFERENCES steps(id) ON DELETE SET NULL,
+            entry_date TEXT NOT NULL,
+            value_hundredths INTEGER,
+            note TEXT,
+            mood TEXT,
+            created_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX idx_progress_goal ON progress_entries(goal_id, entry_date)",
+    ),
+    3: (  # the kind of goal decides the unit; existing goals become "anders" and keep their unit
+        "ALTER TABLE goals ADD COLUMN goal_type TEXT NOT NULL DEFAULT 'anders'",
+    ),
+}
+LATEST_VERSION = max(MIGRATIONS)
+
 
 def _date(value: str | None) -> date | None:
     return date.fromisoformat(value) if value else None
@@ -63,8 +91,20 @@ class Repository:
     def __init__(self, path: str | Path) -> None:
         self.path = str(path)
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        self._migrate()
+
+    def _migrate(self) -> None:
         with self._transaction() as conn:
-            conn.executescript(SCHEMA)
+            conn.executescript(SCHEMA)  # version 1; does nothing on an existing database
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
+        for target in sorted(v for v in MIGRATIONS if v > version):
+            with self._transaction() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                if conn.execute("PRAGMA user_version").fetchone()[0] >= target:
+                    continue  # another process upgraded the database in the meantime
+                for statement in MIGRATIONS[target]:
+                    conn.execute(statement)
+                conn.execute(f"PRAGMA user_version = {target}")
 
     @contextmanager
     def _transaction(self) -> Iterator[sqlite3.Connection]:
@@ -97,14 +137,16 @@ class Repository:
                     return row["id"], False
             goal_id = _new_id()
             conn.execute(
-                "INSERT INTO goals (id, title, reason, end_date, template_id, client_token,"
-                " created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO goals (id, title, reason, end_date, template_id, goal_type, unit,"
+                " client_token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     goal_id,
                     data["title"],
                     data["reason"],
                     _iso(data["end_date"]),
                     data["template_id"],
+                    data["goal_type"],
+                    data["unit"],
                     data["client_token"],
                     datetime.now().isoformat(timespec="seconds"),
                 ),
@@ -143,7 +185,12 @@ class Repository:
                 "planning_period_days": row["planning_period_days"],
                 "template_id": row["template_id"],
                 "created_at": row["created_at"],
+                "goal_type": row["goal_type"],
+                "unit": row["unit"],
+                "target_hundredths": row["target_hundredths"],
                 "milestones": [],
+                "entries": [],
+                "logged_hundredths": 0,
             }
             milestones = {}
             for m in conn.execute(
@@ -172,8 +219,30 @@ class Repository:
                         "position": s["position"],
                         "planned_date": _date(s["planned_date"]),
                         "planned_date_is_manual": bool(s["planned_date_is_manual"]),
+                        "completed_at": s["completed_at"],
                     }
                 )
+            for e in conn.execute(
+                "SELECT progress_entries.*, steps.title AS step_title FROM progress_entries"
+                " LEFT JOIN steps ON steps.id = progress_entries.step_id"
+                " WHERE progress_entries.goal_id = ?"
+                " ORDER BY entry_date DESC, progress_entries.created_at DESC,"
+                " progress_entries.rowid DESC",
+                (goal_id,),
+            ):
+                goal["entries"].append(
+                    {
+                        "id": e["id"],
+                        "step_id": e["step_id"],
+                        "step_title": e["step_title"],
+                        "entry_date": _date(e["entry_date"]),
+                        "value_hundredths": e["value_hundredths"],
+                        "note": e["note"],
+                        "mood": e["mood"],
+                        "created_at": e["created_at"],  # when it was filled in
+                    }
+                )
+                goal["logged_hundredths"] += e["value_hundredths"] or 0
             return goal
 
     def list_goals(self) -> list[dict[str, Any]]:
@@ -182,7 +251,10 @@ class Repository:
                 "SELECT goals.*,"
                 " (SELECT COUNT(*) FROM milestones WHERE goal_id = goals.id) AS milestone_count,"
                 " (SELECT COUNT(*) FROM steps JOIN milestones ON milestones.id = steps.milestone_id"
-                "  WHERE milestones.goal_id = goals.id) AS step_count"
+                "  WHERE milestones.goal_id = goals.id) AS step_count,"
+                " (SELECT COUNT(*) FROM steps JOIN milestones ON milestones.id = steps.milestone_id"
+                "  WHERE milestones.goal_id = goals.id AND steps.completed_at IS NOT NULL)"
+                "  AS done_step_count"
                 " FROM goals ORDER BY created_at DESC, rowid DESC"
             ).fetchall()
             return [
@@ -193,6 +265,7 @@ class Repository:
                     "end_date": _date(r["end_date"]),
                     "milestone_count": r["milestone_count"],
                     "step_count": r["step_count"],
+                    "done_step_count": r["done_step_count"],
                 }
                 for r in rows
             ]
@@ -200,6 +273,63 @@ class Repository:
     def set_planning_period(self, goal_id: str, days: int) -> None:
         with self._transaction() as conn:
             conn.execute("UPDATE goals SET planning_period_days = ? WHERE id = ?", (days, goal_id))
+
+    # --- progress (spec 002) -------------------------------------------------------------------
+
+    def set_tracking(
+        self, goal_id: str, goal_type: str, unit: str | None, target_hundredths: int | None
+    ) -> None:
+        with self._transaction() as conn:
+            conn.execute(
+                "UPDATE goals SET goal_type = ?, unit = ?, target_hundredths = ? WHERE id = ?",
+                (goal_type, unit, target_hundredths, goal_id),
+            )
+
+    def count_logged_values(self, goal_id: str) -> int:
+        """How many logged numbers a goal has. Decides whether changing the unit needs a warning."""
+        with self._transaction() as conn:
+            return conn.execute(
+                "SELECT COUNT(*) FROM progress_entries"
+                " WHERE goal_id = ? AND value_hundredths IS NOT NULL",
+                (goal_id,),
+            ).fetchone()[0]
+
+    def mark_step_done(self, step_id: str) -> None:
+        """Mark a step done. A step that is already done keeps its original moment (EC-1)."""
+        with self._transaction() as conn:
+            conn.execute(
+                "UPDATE steps SET completed_at = ? WHERE id = ? AND completed_at IS NULL",
+                (datetime.now().isoformat(timespec="seconds"), step_id),
+            )
+
+    def mark_step_open(self, step_id: str) -> None:
+        """Undo "done". Progress entries with a note or mood stay in the history."""
+        with self._transaction() as conn:
+            conn.execute("UPDATE steps SET completed_at = NULL WHERE id = ?", (step_id,))
+
+    def is_step_done(self, step_id: str) -> bool:
+        with self._transaction() as conn:
+            row = conn.execute("SELECT completed_at FROM steps WHERE id = ?", (step_id,)).fetchone()
+            return bool(row and row["completed_at"])
+
+    def add_entry(self, goal_id: str, step_id: str | None, entry: dict[str, Any]) -> str:
+        with self._transaction() as conn:
+            entry_id = _new_id()
+            conn.execute(
+                "INSERT INTO progress_entries (id, goal_id, step_id, entry_date, value_hundredths,"
+                " note, mood, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    entry_id,
+                    goal_id,
+                    step_id,
+                    _iso(entry["entry_date"]),
+                    entry["value_hundredths"],
+                    entry["note"],
+                    entry["mood"],
+                    datetime.now().isoformat(timespec="seconds"),
+                ),
+            )
+            return entry_id
 
     # --- lookups -------------------------------------------------------------------------------
 
