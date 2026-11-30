@@ -80,7 +80,7 @@ Een gebruiker legt dagelijks in seconden vast wat hij of zij heeft gedaan, met e
 | FR-002 | The system shall let the user undo marking a step as done.                                                                                                                     | Must     | US-005     |
 | FR-003 | The system shall record the date and time at which a step was marked done.                                                                                                     | Must     | US-005     |
 | FR-004 | The system shall display done steps differently from open steps, without relying on colour alone.                                                                              | Should   | US-005     |
-| FR-005 | The system shall let the user set a unit (free text, for example "kilometers") and an optional target value on a goal, so progress can be logged as numbers.                   | Must     | US-006     |
+| FR-005 | The system shall let the user set a unit and an optional target value on a goal, so progress can be logged as numbers. The unit is fixed by the type of goal (FR-017), except for the type "anders", where it is free text (for example "kilometers"). | Must     | US-006     |
 | FR-006 | The system shall let the user log a number for a goal on a chosen date. The date defaults to today and shall not lie in the future.                                            | Must     | US-006     |
 | FR-007 | The system shall reject a logged value that is not a number, or that is zero or negative.                                                                                      | Must     | US-006     |
 | FR-008 | The system shall show the total of all logged values for a goal, and, when a target value is set, that total next to the target.                                               | Should   | US-006     |
@@ -92,6 +92,9 @@ Een gebruiker legt dagelijks in seconden vast wat hij of zij heeft gedaan, met e
 | FR-014 | The system shall show the progress as a percentage next to the bar and update it immediately after a step is marked done or undone.                                            | Should   | US-008     |
 | FR-015 | The system shall show 0% and a hint to add steps for a goal that has no steps.                                                                                                 | Should   | US-008     |
 | FR-016 | When the user changes the unit of a goal that already has logged values, the system shall warn that the logged values are not converted and ask for confirmation. | Should   | US-006     |
+| FR-017 | The system shall give every goal a type that decides the unit of its progress: "sport" logs time spent in minutes, "lezen" logs pages, "sparen" logs euros and "anders" takes a free unit chosen by the user. The unit of the first three is fixed and cannot be overridden. A goal without a type is "anders". | Must     | US-006     |
+| FR-018 | The system shall let the user choose the type of goal when the goal is created, with a template suggesting one (Sportdoel: sport, Spaardoel: sparen, Studie: anders), and change it afterwards. Changing the type to one with a different unit when numbers are already logged shall ask for confirmation (FR-016). | Must     | US-006     |
+| FR-019 | The system shall show, for every progress entry, the day the progress took place and the moment the entry was filled in, and show when a step was marked done. | Should   | US-006     |
 
 ## 4. Acceptance Scenarios
 
@@ -269,6 +272,69 @@ When ik bevestig
 Then toont het doel 20,5 mijl
 ```
 
+### SC-021: Sportdoel logt direct in minuten (FR-017)
+
+```gherkin
+Given ik maak een doel van het type "sport"
+When ik het doel open
+Then staat de eenheid "minuten" vast
+  And kan ik meteen een getal loggen zonder zelf een eenheid in te stellen
+```
+
+### SC-022: Leesdoel en spaardoel hebben hun eigen eenheid (FR-017)
+
+```gherkin
+Given ik heb een doel van het type "lezen" en een doel van het type "sparen"
+When ik voor beide een getal log
+Then toont het leesdoel het getal in "pagina's"
+  And toont het spaardoel het getal in "euro's"
+```
+
+### SC-023: Een vaste eenheid is niet te overschrijven (FR-017)
+
+```gherkin
+Given ik heb een doel van het type "sport"
+When ik probeer de eenheid "kilometers" in te stellen
+Then blijft de eenheid "minuten"
+```
+
+### SC-024: Een doel van het type anders houdt een vrije eenheid (FR-017)
+
+```gherkin
+Given ik heb een doel van het type "anders" zonder eenheid
+When ik de eenheid "kilometers" instel
+Then kan ik getallen in kilometers loggen
+```
+
+### SC-025: Sjabloon stelt het soort doel voor (FR-018)
+
+```gherkin
+Given ik zit op het scherm "Nieuw doel"
+When ik het sjabloon "Spaardoel" kies
+Then staat het soort doel op "sparen"
+  And kan ik het soort doel nog wijzigen voordat ik opsla
+```
+
+### SC-026: Het soort doel wijzigen met gelogde getallen (FR-018, FR-016)
+
+```gherkin
+Given ik heb een doel van het type "sport" met 45 minuten gelogd
+When ik het soort doel wijzig naar "sparen"
+Then waarschuwt het systeem dat de gelogde getallen niet worden omgerekend
+  And vraagt het systeem om bevestiging
+When ik bevestig
+Then toont het doel 45 euro's
+```
+
+### SC-027: Wanneer een regel is ingevuld (FR-019)
+
+```gherkin
+Given ik log vandaag voortgang voor gisteren
+When ik de lijst met vastgelegde voortgang bekijk
+Then zie ik als datum gisteren
+  And zie ik als moment van invullen vandaag, met de tijd
+```
+
 ## 5. Domain Model
 
 _Uitbreiding op het domeinmodel van spec 001 (Goal, Milestone, Step). Hieronder staan alleen de nieuwe of gewijzigde onderdelen._
@@ -279,7 +345,8 @@ _Uitbreiding op het domeinmodel van spec 001 (Goal, Milestone, Step). Hieronder 
 
 | Attribute   | Type    | Constraints                            | Description                                |
 | ----------- | ------- | -------------------------------------- | ------------------------------------------ |
-| unit        | string  | optional, max 50 chars                 | Eenheid voor gelogde voortgang             |
+| goalType    | enum    | required, [sport, lezen, sparen, anders], default anders | Soort doel; bepaalt de eenheid   |
+| unit        | string  | optional, max 50 chars                 | Eenheid voor gelogde voortgang. Vast voor sport (minuten), lezen (pagina's) en sparen (euro's); vrij voor anders. |
 | targetValue | decimal | optional, > 0, requires unit           | Doelwaarde in de gekozen eenheid           |
 
 #### Step (uitgebreid)
@@ -317,6 +384,8 @@ _Een vastgelegd stukje voortgang: een gelogd getal en/of de notitie en stemming 
 - **Voortgangspercentage**: gedane stappen gedeeld door alle stappen van het doel, naar beneden afgerond op een heel getal. 100 procent betekent dat alle stappen gedaan zijn en er minstens één stap is.
 - **Totaal**: het gelogde totaal is de som van alle `value`'s van het doel.
 - **Eenheid wijzigen**: bij een doel met gelogde getallen vraagt het wijzigen van de eenheid om bevestiging. De getallen worden niet omgerekend en tonen na bevestiging de nieuwe eenheid.
+- **Soort doel bepaalt de eenheid**: bij het type sport, lezen of sparen is de eenheid vast en wordt een meegestuurde eenheid genegeerd. Alleen bij anders bepaalt de gebruiker de eenheid. Een bestaand doel zonder soort is anders en houdt zijn eigen eenheid.
+- **Moment van invullen**: `ProgressEntry.createdAt` is het moment waarop de regel is ingevuld, los van `entryDate`, de dag waarop de voortgang plaatsvond. Beide worden getoond.
 
 ## 6. Non-Functional Requirements
 
@@ -347,7 +416,7 @@ _Een vastgelegd stukje voortgang: een gelogd getal en/of de notitie en stemming 
 
 | ID      | Criterion                                                                                                              |
 | ------- | ---------------------------------------------------------------------------------------------------------------------- |
-| SUC-001 | Alle acceptatiescenario's SC-001 tot en met SC-020 slagen in geautomatiseerde tests.                                   |
+| SUC-001 | Alle acceptatiescenario's SC-001 tot en met SC-027 slagen in geautomatiseerde tests.                                   |
 | SUC-002 | Minstens 4 van 5 testgebruikers vinken zonder uitleg een stap af en loggen een getal binnen 30 seconden.               |
 | SUC-003 | NFR-001 is gehaald bij een doel met 200 stappen.                                                                       |
 | SUC-004 | Na een week testgebruik zijn er geen open bugs met ernst "kritiek" of "hoog".                                          |
@@ -376,6 +445,8 @@ Er is nog geen arc42-documentatie in dit project. Verwijzingen worden toegevoegd
 | 1   | Deze spec is een concept dat zonder interview is opgesteld. Kloppen de aannames, zoals de stemmingsschaal van vijf niveaus en een maximum van 500 tekens voor een notitie? | Projecteigenaar  | Opgelost | Bevestigd door de projecteigenaar op 2026-11-30: de aannames kloppen en de voortgangsbalk telt gedane stappen. |
 | 2   | Mag voortgang voor een eerdere dag worden ingevoerd? Aanname: ja, tot en met vandaag, nooit in de toekomst. | Projecteigenaar  | Opgelost | Bevestigd op 2026-11-30: voortgang mag voor een eerdere dag worden ingevoerd, tot en met vandaag. |
 | 3   | Wat gebeurt er met gelogde getallen als de eenheid achteraf wordt gewijzigd? Aanname: de getallen blijven staan en tonen de nieuwe eenheid. | Projecteigenaar  | Opgelost | Besluit op 2026-11-30: het systeem waarschuwt dat de getallen niet worden omgerekend en vraagt bevestiging (FR-016). |
+| 4   | Moet de eenheid van de voortgang afhangen van het soort doel? | Projecteigenaar  | Opgelost | Besluit op 2026-11-30: ja. Sport logt gesporte tijd in minuten, lezen pagina's, sparen euro's en anders blijft vrij (FR-017). Het soort doel wordt gekozen in het formulier, een sjabloon stelt het voor, en bestaande doelen kunnen achteraf een soort krijgen (FR-018). Bestaande doelen worden "anders" en houden hun eenheid. |
+| 5   | Moet bij voortgang ook de datum van invulling worden getoond? | Projecteigenaar  | Opgelost | Besluit op 2026-11-30: ja. Naast de datum waarop de voortgang plaatsvond, toont de lijst het moment waarop de regel is ingevuld (FR-019). |
 
 ---
 

@@ -7,12 +7,26 @@ from datetime import date
 from typing import Any
 
 from doelolingo import domain
-from doelolingo.domain import NotFoundError, ValidationError
+from doelolingo.domain import ConfirmationRequired, NotFoundError, ValidationError
 from doelolingo.repository import Repository
 
 
 def _iso(value: date | None) -> str | None:
     return value.isoformat() if value else None
+
+
+def _progress_view(goal: dict[str, Any]) -> dict[str, Any]:
+    """Done and total steps, the percentage and the logged total of a goal (FR-008, FR-013)."""
+    steps = [s for m in goal["milestones"] for s in m["steps"]]
+    done = sum(1 for s in steps if s["completed_at"])
+    return {
+        "doneSteps": done,
+        "totalSteps": len(steps),
+        "percent": domain.progress_percent(done, len(steps)),
+        "loggedTotal": domain.format_amount(goal["logged_hundredths"]),
+        "targetValue": domain.format_amount(goal["target_hundredths"]),
+        "unit": goal["unit"],
+    }
 
 
 def _goal_view(goal: dict[str, Any]) -> dict[str, Any]:
@@ -24,6 +38,24 @@ def _goal_view(goal: dict[str, Any]) -> dict[str, Any]:
         "planningPeriodDays": goal["planning_period_days"],
         "templateId": goal["template_id"],
         "createdAt": goal["created_at"],
+        "goalType": goal["goal_type"],
+        "unitIsFixed": domain.GOAL_TYPES[goal["goal_type"]] is not None,
+        "unit": goal["unit"],
+        "targetValue": domain.format_amount(goal["target_hundredths"]),
+        "progress": _progress_view(goal),
+        "entries": [
+            {
+                "id": e["id"],
+                "stepId": e["step_id"],
+                "stepTitle": e["step_title"],
+                "date": _iso(e["entry_date"]),
+                "filledInAt": e["created_at"],
+                "value": domain.format_amount(e["value_hundredths"]),
+                "note": e["note"],
+                "mood": e["mood"],
+            }
+            for e in goal["entries"]
+        ],
         "milestones": [
             {
                 "id": m["id"],
@@ -37,6 +69,8 @@ def _goal_view(goal: dict[str, Any]) -> dict[str, Any]:
                         "position": s["position"],
                         "plannedDate": _iso(s["planned_date"]),
                         "plannedDateIsManual": s["planned_date_is_manual"],
+                        "done": bool(s["completed_at"]),
+                        "completedAt": s["completed_at"],
                     }
                     for s in m["steps"]
                 ],
@@ -77,6 +111,8 @@ class GoalService:
                 "endDate": _iso(g["end_date"]),
                 "milestoneCount": g["milestone_count"],
                 "stepCount": g["step_count"],
+                "doneStepCount": g["done_step_count"],
+                "percent": domain.progress_percent(g["done_step_count"], g["step_count"]),
             }
             for g in self.repo.list_goals()
         ]
@@ -132,6 +168,57 @@ class GoalService:
             data.get("order") if isinstance(data, dict) else None, self.repo.step_ids(milestone_id)
         )
         self.repo.reorder_steps(milestone_id, order)
+        return self.get_goal(goal_id)
+
+    # --- progress (spec 002) -------------------------------------------------------------------
+
+    def mark_step_done(self, step_id: str) -> dict[str, Any]:
+        """One action marks a step done. Doing it twice keeps one moment (FR-001, EC-1)."""
+        goal_id = self._goal_id_of_step(step_id)
+        self.repo.mark_step_done(step_id)
+        return self.get_goal(goal_id)
+
+    def mark_step_open(self, step_id: str) -> dict[str, Any]:
+        """Undo "done" (FR-002). Notes and moods of earlier entries stay in the history."""
+        goal_id = self._goal_id_of_step(step_id)
+        self.repo.mark_step_open(step_id)
+        return self.get_goal(goal_id)
+
+    def add_step_entry(self, step_id: str, data: Any) -> dict[str, Any]:
+        """A note and/or mood for a completed step (FR-009, FR-010)."""
+        goal_id = self._goal_id_of_step(step_id)
+        entry = domain.validate_step_entry(data, self._today())
+        if not self.repo.is_step_done(step_id):
+            raise ValidationError({"step": "Vink de stap eerst af om een notitie toe te voegen."})
+        self.repo.add_entry(goal_id, step_id, entry)
+        return self.get_goal(goal_id)
+
+    def log_progress(self, goal_id: str, data: Any) -> dict[str, Any]:
+        """Log a number for a goal on a date (FR-006). The goal needs a unit first."""
+        goal = self._goal(goal_id)
+        if goal["unit"] is None:
+            raise ValidationError({"unit": "Stel eerst een eenheid in voor dit doel."})
+        entry = domain.validate_log_entry(data, self._today())
+        self.repo.add_entry(goal_id, None, entry)
+        return self.get_goal(goal_id)
+
+    def set_tracking(self, goal_id: str, data: Any) -> dict[str, Any]:
+        """Set the unit and target value of a goal (FR-005, FR-016).
+
+        Changing the unit of a goal that already has logged numbers needs confirmation, because
+        the numbers are not converted.
+        """
+        goal = self._goal(goal_id)
+        fields = domain.validate_tracking(data, goal["goal_type"])
+        unit_changes = goal["unit"] is not None and fields["unit"] != goal["unit"]
+        if unit_changes and not fields["confirm"] and self.repo.count_logged_values(goal_id):
+            raise ConfirmationRequired(
+                "De gelogde getallen worden niet omgerekend. Ze blijven staan en tonen "
+                "de nieuwe eenheid."
+            )
+        self.repo.set_tracking(
+            goal_id, fields["goal_type"], fields["unit"], fields["target_hundredths"]
+        )
         return self.get_goal(goal_id)
 
     # --- planning ------------------------------------------------------------------------------
