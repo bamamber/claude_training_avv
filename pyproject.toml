@@ -13,8 +13,12 @@ dependencies = []
 [project.optional-dependencies]
 dev = ["pytest", "ruff"]
 
+[project.scripts]
+get-hobby = "hobby_picker.gui:run_gui"
+get-hobby-web = "hobby_picker.open_web:main"
+
 [tool.hatch.build.targets.wheel]
-packages = ["src/chembl_small_molecule_cleaner"]
+packages = ["src/chembl_small_molecule_cleaner", "src/hobby_picker"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

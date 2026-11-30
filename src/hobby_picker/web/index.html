@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get a hobby</title>
+<style>
+  :root {
+    --bg: rgba(173, 216, 230, 0.5); --card: #ffffff; --text: #1f2430; --muted: #5d6475;
+    --accent: #2f6fed; --accent-text: #ffffff; --border: #d5d9e2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14161c; --card: #1e212a; --text: #e8eaf0; --muted: #a0a7b8;
+      --accent: #6b9bff; --accent-text: #0e1220; --border: #343846;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; justify-content: center; align-items: flex-start;
+    background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.5;
+  }
+  main {
+    width: 100%; max-width: 560px; margin: 8vh 16px 16px; padding: 28px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  h2 { font-size: 1.25rem; margin: 4px 0 16px; }
+  h1:focus, h2:focus { outline: none; }
+  p { margin: 0 0 16px; }
+  .muted { color: var(--muted); font-size: 0.9rem; }
+  .start { text-align: center; padding: 24px 0; }
+  fieldset { border: 0; padding: 0; margin: 0 0 20px; }
+  legend { font-size: 1.25rem; font-weight: 600; padding: 0; margin-bottom: 14px; }
+  .option {
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 8px;
+    border: 1px solid var(--border); border-radius: 8px; cursor: pointer;
+  }
+  .option:hover { border-color: var(--accent); }
+  .option:has(input:checked) { border-color: var(--accent); background: rgba(47, 111, 237, 0.08); }
+  .option input { accent-color: var(--accent); }
+  .nav { display: flex; justify-content: space-between; gap: 8px; }
+  button {
+    font: inherit; padding: 10px 22px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--border); background: transparent; color: var(--text);
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button:focus-visible, .option:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .hobby { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }
+  .hobby h3 { margin: 0 0 6px; font-size: 1.1rem; }
+  .score { font-weight: 600; color: var(--accent); }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; padding: 0; list-style: none; }
+  .tags li { font-size: 0.8rem; padding: 2px 10px; border: 1px solid var(--border); border-radius: 999px; }
+  .restart { text-align: center; margin-top: 20px; }
+</style>
+</head>
+<body>
+<main id="app" aria-live="polite"></main>
+
+<script id="hobbies-data" type="application/json">
+[
+  {"nr": "1", "hobby": "Tekenen", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "beiden", "activiteitsniveau": "inactief", "kosten": "laag", "groep_alleen": "alleen", "categorie": "creatief", "tijdsinvestering": "gemiddeld", "locatie": "beiden", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Potlood en papier"},
+  {"nr": "2", "hobby": "Schilderen", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "beiden", "activiteitsniveau": "inactief", "kosten": "middel", "groep_alleen": "alleen", "categorie": "creatief", "tijdsinvestering": "lang", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Verf, kwasten, doek of papier"},
+  {"nr": "3", "hobby": "Fotograferen", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "beiden", "activiteitsniveau": "licht actief", "kosten": "laag", "groep_alleen": "alleen", "categorie": "creatief", "tijdsinvestering": "gemiddeld", "locatie": "beiden", "weerafhankelijk": "ja", "resultaat": "ja", "doel": "ontspannen", "digitaal": "beiden", "benodigdheden": "Camera of smartphone"},
+  {"nr": "4", "hobby": "Schrijven", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "geen", "groep_alleen": "alleen", "categorie": "creatief", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "uitdagen", "digitaal": "beiden", "benodigdheden": "Pen en papier of computer"},
+  {"nr": "5", "hobby": "Dagboek bijhouden", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "laag", "groep_alleen": "alleen", "categorie": "creatief", "tijdsinvestering": "kort", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Schrift en pen"},
+  {"nr": "6", "hobby": "Breien", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "middel", "groep_alleen": "alleen", "categorie": "creatief", "tijdsinvestering": "lang", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Breinaalden, wol, patroon"},
+  {"nr": "7", "hobby": "Haken", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "middel", "groep_alleen": "alleen", "categorie": "creatief", "tijdsinvestering": "lang", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Haaknaald en garen"},
+  {"nr": "8", "hobby": "Naaien", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "creatief", "tijdsinvestering": "lang", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Naaimachine, stof, garen, schaar"},
+  {"nr": "9", "hobby": "Borduren", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "middel", "groep_alleen": "alleen", "categorie": "creatief", "tijdsinvestering": "lang", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Borduurnaald, garen, stof, ring"},
+  {"nr": "10", "hobby": "Pottenbakken", "instapniveau": "moeilijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "licht actief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "creatief", "tijdsinvestering": "lang", "locatie": "op locatie", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Klei, draaischijf, oven (vaak via atelier)"},
+  {"nr": "11", "hobby": "Houtbewerking", "instapniveau": "moeilijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "licht actief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "creatief", "tijdsinvestering": "lang", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Hout, gereedschap, werkbank"},
+  {"nr": "12", "hobby": "Knutselen", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "laag", "groep_alleen": "alleen", "categorie": "creatief", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Papier, lijm, schaar, restmateriaal"},
+  {"nr": "13", "hobby": "Scrapbooking", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "middel", "groep_alleen": "alleen", "categorie": "creatief", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Album, foto's, papier, lijm, versiering"},
+  {"nr": "14", "hobby": "Kalligrafie", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "middel", "groep_alleen": "alleen", "categorie": "creatief", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Kalligrafiepen, inkt, papier"},
+  {"nr": "15", "hobby": "Sieraden maken", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "middel", "groep_alleen": "alleen", "categorie": "creatief", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Kralen, draad, tangetjes"},
+  {"nr": "16", "hobby": "Origami", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "laag", "groep_alleen": "alleen", "categorie": "creatief", "tijdsinvestering": "kort", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Vierkante vellen papier"},
+  {"nr": "17", "hobby": "Beeldhouwen", "instapniveau": "moeilijk", "sport": "nee", "binnen_buiten": "beiden", "activiteitsniveau": "licht actief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "creatief", "tijdsinvestering": "lang", "locatie": "op locatie", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Steen, hout of klei, beitels"},
+  {"nr": "18", "hobby": "Quilten", "instapniveau": "moeilijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "creatief", "tijdsinvestering": "lang", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Stoffen, naaimachine, snijmat en roller"},
+  {"nr": "19", "hobby": "Videobewerking", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "middel", "groep_alleen": "alleen", "categorie": "creatief", "tijdsinvestering": "lang", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "uitdagen", "digitaal": "digitaal", "benodigdheden": "Computer, bewerkingssoftware, beeldmateriaal"},
+  {"nr": "20", "hobby": "Grafisch ontwerp", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "creatief", "tijdsinvestering": "lang", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "uitdagen", "digitaal": "digitaal", "benodigdheden": "Computer, ontwerpsoftware"},
+  {"nr": "21", "hobby": "Gitaar spelen", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "beiden", "activiteitsniveau": "inactief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "muziek en podium", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Gitaar, stemapparaat, lesmateriaal"},
+  {"nr": "22", "hobby": "Piano spelen", "instapniveau": "moeilijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "muziek en podium", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Piano of keyboard, bladmuziek"},
+  {"nr": "23", "hobby": "Zingen", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "beiden", "activiteitsniveau": "licht actief", "kosten": "geen", "groep_alleen": "alleen", "categorie": "muziek en podium", "tijdsinvestering": "kort", "locatie": "beiden", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Alleen je stem"},
+  {"nr": "24", "hobby": "Drummen", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "licht actief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "muziek en podium", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Drumstel of oefenpad, sticks"},
+  {"nr": "25", "hobby": "Viool spelen", "instapniveau": "moeilijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "muziek en podium", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Viool, strijkstok, bladmuziek"},
+  {"nr": "26", "hobby": "Muziek produceren", "instapniveau": "moeilijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "muziek en podium", "tijdsinvestering": "lang", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "uitdagen", "digitaal": "digitaal", "benodigdheden": "Computer, muzieksoftware, koptelefoon"},
+  {"nr": "27", "hobby": "Dansen", "instapniveau": "gemiddeld", "sport": "ja", "binnen_buiten": "binnen", "activiteitsniveau": "actief", "kosten": "hoog", "groep_alleen": "groep", "categorie": "sport en beweging", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Danszaal of les, passende kleding en schoenen"},
+  {"nr": "28", "hobby": "Toneelspelen", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "beiden", "activiteitsniveau": "licht actief", "kosten": "hoog", "groep_alleen": "groep", "categorie": "muziek en podium", "tijdsinvestering": "lang", "locatie": "op locatie", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Toneelgroep, script, repetitieruimte"},
+  {"nr": "29", "hobby": "Stand-upcomedy", "instapniveau": "moeilijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "licht actief", "kosten": "geen", "groep_alleen": "alleen", "categorie": "muziek en podium", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Eigen teksten, podium of open mic"},
+  {"nr": "30", "hobby": "Koor zingen", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "licht actief", "kosten": "hoog", "groep_alleen": "groep", "categorie": "muziek en podium", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Aanmelden bij een koor, lidmaatschap"},
+  {"nr": "31", "hobby": "Hardlopen", "instapniveau": "makkelijk", "sport": "ja", "binnen_buiten": "beiden", "activiteitsniveau": "actief", "kosten": "laag", "groep_alleen": "alleen", "categorie": "sport en beweging", "tijdsinvestering": "gemiddeld", "locatie": "beiden", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Hardloopschoenen, sportkleding"},
+  {"nr": "32", "hobby": "Wandelen", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "buiten", "activiteitsniveau": "licht actief", "kosten": "geen", "groep_alleen": "alleen", "categorie": "natuur", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Stevige schoenen, route"},
+  {"nr": "33", "hobby": "Fietsen", "instapniveau": "makkelijk", "sport": "ja", "binnen_buiten": "beiden", "activiteitsniveau": "actief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "sport en beweging", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Fiets, helm, slot"},
+  {"nr": "34", "hobby": "Zwemmen", "instapniveau": "makkelijk", "sport": "ja", "binnen_buiten": "beiden", "activiteitsniveau": "actief", "kosten": "laag", "groep_alleen": "alleen", "categorie": "sport en beweging", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Zwemkleding, toegang tot zwembad of open water"},
+  {"nr": "35", "hobby": "Yoga", "instapniveau": "makkelijk", "sport": "ja", "binnen_buiten": "binnen", "activiteitsniveau": "licht actief", "kosten": "hoog", "groep_alleen": "groep", "categorie": "sport en beweging", "tijdsinvestering": "gemiddeld", "locatie": "beiden", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Yogamat, comfortabele kleding, les of video's"},
+  {"nr": "36", "hobby": "Fitness", "instapniveau": "makkelijk", "sport": "ja", "binnen_buiten": "binnen", "activiteitsniveau": "actief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "sport en beweging", "tijdsinvestering": "gemiddeld", "locatie": "beiden", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Sportschoolabonnement of thuisapparatuur"},
+  {"nr": "37", "hobby": "Voetbal", "instapniveau": "makkelijk", "sport": "ja", "binnen_buiten": "beiden", "activiteitsniveau": "actief", "kosten": "hoog", "groep_alleen": "groep", "categorie": "sport en beweging", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Bal, voetbalschoenen, veld, team of club"},
+  {"nr": "38", "hobby": "Tennis", "instapniveau": "gemiddeld", "sport": "ja", "binnen_buiten": "beiden", "activiteitsniveau": "actief", "kosten": "hoog", "groep_alleen": "groep", "categorie": "sport en beweging", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Racket, ballen, baan, tennisschoenen"},
+  {"nr": "39", "hobby": "Badminton", "instapniveau": "makkelijk", "sport": "ja", "binnen_buiten": "binnen", "activiteitsniveau": "actief", "kosten": "middel", "groep_alleen": "groep", "categorie": "sport en beweging", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Racket, shuttles, zaal, net"},
+  {"nr": "40", "hobby": "Basketbal", "instapniveau": "gemiddeld", "sport": "ja", "binnen_buiten": "beiden", "activiteitsniveau": "actief", "kosten": "middel", "groep_alleen": "groep", "categorie": "sport en beweging", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Bal, basket, sportschoenen"},
+  {"nr": "41", "hobby": "Volleybal", "instapniveau": "gemiddeld", "sport": "ja", "binnen_buiten": "beiden", "activiteitsniveau": "actief", "kosten": "hoog", "groep_alleen": "groep", "categorie": "sport en beweging", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Bal, net, veld, teamgenoten"},
+  {"nr": "42", "hobby": "Klimmen", "instapniveau": "gemiddeld", "sport": "ja", "binnen_buiten": "beiden", "activiteitsniveau": "actief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "sport en beweging", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Klimschoenen, gordel, touw, klimhal of rots"},
+  {"nr": "43", "hobby": "Skiën", "instapniveau": "gemiddeld", "sport": "ja", "binnen_buiten": "buiten", "activiteitsniveau": "actief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "sport en beweging", "tijdsinvestering": "lang", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Ski's, schoenen, helm, skipas, berg of skihal"},
+  {"nr": "44", "hobby": "Snowboarden", "instapniveau": "moeilijk", "sport": "ja", "binnen_buiten": "buiten", "activiteitsniveau": "actief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "sport en beweging", "tijdsinvestering": "lang", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Snowboard, schoenen, helm, skipas"},
+  {"nr": "45", "hobby": "Surfen", "instapniveau": "moeilijk", "sport": "ja", "binnen_buiten": "buiten", "activiteitsniveau": "actief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "sport en beweging", "tijdsinvestering": "lang", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Surfplank, wetsuit, golven"},
+  {"nr": "46", "hobby": "Zeilen", "instapniveau": "moeilijk", "sport": "ja", "binnen_buiten": "buiten", "activiteitsniveau": "licht actief", "kosten": "hoog", "groep_alleen": "groep", "categorie": "sport en beweging", "tijdsinvestering": "lang", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Zeilboot, zeilles of vereniging, reddingsvest"},
+  {"nr": "47", "hobby": "Kanoën", "instapniveau": "gemiddeld", "sport": "ja", "binnen_buiten": "buiten", "activiteitsniveau": "actief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "sport en beweging", "tijdsinvestering": "lang", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Kano, peddel, reddingsvest, water"},
+  {"nr": "48", "hobby": "Roeien", "instapniveau": "gemiddeld", "sport": "ja", "binnen_buiten": "buiten", "activiteitsniveau": "actief", "kosten": "hoog", "groep_alleen": "groep", "categorie": "sport en beweging", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Roeiboot, roeivereniging"},
+  {"nr": "49", "hobby": "Skateboarden", "instapniveau": "moeilijk", "sport": "ja", "binnen_buiten": "beiden", "activiteitsniveau": "actief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "sport en beweging", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Skateboard, helm, beschermers, skatepark"},
+  {"nr": "50", "hobby": "Schaatsen", "instapniveau": "gemiddeld", "sport": "ja", "binnen_buiten": "beiden", "activiteitsniveau": "actief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "sport en beweging", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Schaatsen, ijsbaan of natuurijs"},
+  {"nr": "51", "hobby": "Golf", "instapniveau": "moeilijk", "sport": "ja", "binnen_buiten": "buiten", "activiteitsniveau": "licht actief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "sport en beweging", "tijdsinvestering": "lang", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Golfclubs, ballen, baan"},
+  {"nr": "52", "hobby": "Vechtsport", "instapniveau": "gemiddeld", "sport": "ja", "binnen_buiten": "binnen", "activiteitsniveau": "actief", "kosten": "hoog", "groep_alleen": "groep", "categorie": "sport en beweging", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Sportschool, trainer, handschoenen of pak"},
+  {"nr": "53", "hobby": "Paardrijden", "instapniveau": "gemiddeld", "sport": "ja", "binnen_buiten": "beiden", "activiteitsniveau": "licht actief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "sport en beweging", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Paard, rijschool, rijhelm, rijlaarzen"},
+  {"nr": "54", "hobby": "Pilates", "instapniveau": "makkelijk", "sport": "ja", "binnen_buiten": "binnen", "activiteitsniveau": "licht actief", "kosten": "hoog", "groep_alleen": "groep", "categorie": "sport en beweging", "tijdsinvestering": "gemiddeld", "locatie": "beiden", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Mat, les of video's"},
+  {"nr": "55", "hobby": "Hockey", "instapniveau": "gemiddeld", "sport": "ja", "binnen_buiten": "beiden", "activiteitsniveau": "actief", "kosten": "hoog", "groep_alleen": "groep", "categorie": "sport en beweging", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Stick, bal, beschermers, veld, club"},
+  {"nr": "56", "hobby": "Tuinieren", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "buiten", "activiteitsniveau": "licht actief", "kosten": "middel", "groep_alleen": "alleen", "categorie": "natuur", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "ja", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Tuin of balkon, gereedschap, planten"},
+  {"nr": "57", "hobby": "Kamperen", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "buiten", "activiteitsniveau": "licht actief", "kosten": "hoog", "groep_alleen": "groep", "categorie": "natuur", "tijdsinvestering": "lang", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Tent, slaapzak, camping"},
+  {"nr": "58", "hobby": "Vissen", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "buiten", "activiteitsniveau": "inactief", "kosten": "middel", "groep_alleen": "alleen", "categorie": "natuur", "tijdsinvestering": "lang", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Hengel, aas, visakte"},
+  {"nr": "59", "hobby": "Vogels spotten", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "buiten", "activiteitsniveau": "licht actief", "kosten": "geen", "groep_alleen": "alleen", "categorie": "natuur", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Verrekijker, determinatiegids of app"},
+  {"nr": "60", "hobby": "Sterrenkijken", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "buiten", "activiteitsniveau": "inactief", "kosten": "geen", "groep_alleen": "alleen", "categorie": "natuur", "tijdsinvestering": "gemiddeld", "locatie": "beiden", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Heldere hemel, sterrenkaart of app"},
+  {"nr": "61", "hobby": "Bergwandelen", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "buiten", "activiteitsniveau": "actief", "kosten": "hoog", "groep_alleen": "groep", "categorie": "natuur", "tijdsinvestering": "lang", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Wandelschoenen, rugzak, kaart, goede conditie"},
+  {"nr": "62", "hobby": "Geocaching", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "buiten", "activiteitsniveau": "licht actief", "kosten": "geen", "groep_alleen": "alleen", "categorie": "natuur", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "uitdagen", "digitaal": "digitaal", "benodigdheden": "Smartphone met geocaching-app"},
+  {"nr": "63", "hobby": "Imkeren", "instapniveau": "moeilijk", "sport": "nee", "binnen_buiten": "buiten", "activiteitsniveau": "licht actief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "natuur", "tijdsinvestering": "gemiddeld", "locatie": "beiden", "weerafhankelijk": "ja", "resultaat": "ja", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Bijenvolk, kast, beschermende kleding, cursus"},
+  {"nr": "64", "hobby": "Moestuinieren", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "buiten", "activiteitsniveau": "licht actief", "kosten": "middel", "groep_alleen": "alleen", "categorie": "natuur", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "ja", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Grond, zaden, gereedschap"},
+  {"nr": "65", "hobby": "Kamerplanten verzorgen", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "middel", "groep_alleen": "alleen", "categorie": "natuur", "tijdsinvestering": "kort", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Planten, potten, plantenvoeding"},
+  {"nr": "66", "hobby": "Paddenstoelen zoeken", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "buiten", "activiteitsniveau": "licht actief", "kosten": "geen", "groep_alleen": "alleen", "categorie": "natuur", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Bos, mandje, determinatiegids"},
+  {"nr": "67", "hobby": "Schaken", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "geen", "groep_alleen": "alleen", "categorie": "spel en puzzel", "tijdsinvestering": "gemiddeld", "locatie": "beiden", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "uitdagen", "digitaal": "beiden", "benodigdheden": "Schaakbord of app, tegenstander"},
+  {"nr": "68", "hobby": "Bordspellen", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "middel", "groep_alleen": "groep", "categorie": "spel en puzzel", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Spellen, medespelers"},
+  {"nr": "69", "hobby": "Kaartspellen", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "laag", "groep_alleen": "groep", "categorie": "spel en puzzel", "tijdsinvestering": "gemiddeld", "locatie": "beiden", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Kaartspel, medespelers"},
+  {"nr": "70", "hobby": "Puzzelen", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "middel", "groep_alleen": "alleen", "categorie": "spel en puzzel", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Puzzel, tafel"},
+  {"nr": "71", "hobby": "Sudoku", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "geen", "groep_alleen": "alleen", "categorie": "spel en puzzel", "tijdsinvestering": "kort", "locatie": "beiden", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "uitdagen", "digitaal": "beiden", "benodigdheden": "Puzzelboekje of app"},
+  {"nr": "72", "hobby": "Kruiswoordpuzzels", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "laag", "groep_alleen": "alleen", "categorie": "spel en puzzel", "tijdsinvestering": "kort", "locatie": "beiden", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Puzzelboekje of krant, pen"},
+  {"nr": "73", "hobby": "Videogames", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "spel en puzzel", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "ontspannen", "digitaal": "digitaal", "benodigdheden": "Spelcomputer of pc, games"},
+  {"nr": "74", "hobby": "Rollenspellen (D&D)", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "middel", "groep_alleen": "groep", "categorie": "spel en puzzel", "tijdsinvestering": "lang", "locatie": "beiden", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Regelboeken, dobbelstenen, spelleider en spelers"},
+  {"nr": "75", "hobby": "Escape rooms", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "licht actief", "kosten": "middel", "groep_alleen": "groep", "categorie": "spel en puzzel", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Entree, team van 2 tot 6 personen"},
+  {"nr": "76", "hobby": "Poker", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "middel", "groep_alleen": "groep", "categorie": "spel en puzzel", "tijdsinvestering": "gemiddeld", "locatie": "beiden", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "uitdagen", "digitaal": "beiden", "benodigdheden": "Kaarten, fiches, medespelers"},
+  {"nr": "77", "hobby": "Dammen", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "laag", "groep_alleen": "alleen", "categorie": "spel en puzzel", "tijdsinvestering": "kort", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Dambord en schijven, tegenstander"},
+  {"nr": "78", "hobby": "Go", "instapniveau": "moeilijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "laag", "groep_alleen": "alleen", "categorie": "spel en puzzel", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "uitdagen", "digitaal": "beiden", "benodigdheden": "Gobord en stenen of app, tegenstander"},
+  {"nr": "79", "hobby": "Koken", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "licht actief", "kosten": "middel", "groep_alleen": "alleen", "categorie": "eten en drinken", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Keuken, pannen, ingrediënten, recepten"},
+  {"nr": "80", "hobby": "Bakken", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "licht actief", "kosten": "middel", "groep_alleen": "alleen", "categorie": "eten en drinken", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Oven, bakvormen, ingrediënten"},
+  {"nr": "81", "hobby": "Bier brouwen", "instapniveau": "moeilijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "licht actief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "eten en drinken", "tijdsinvestering": "lang", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Brouwset, gist, mout, hop, fles"},
+  {"nr": "82", "hobby": "Wijn proeven", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "middel", "groep_alleen": "groep", "categorie": "eten en drinken", "tijdsinvestering": "gemiddeld", "locatie": "beiden", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Wijnen, glazen, proeverij of kennis"},
+  {"nr": "83", "hobby": "Koffie zetten", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "eten en drinken", "tijdsinvestering": "kort", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Bonen, molen, zetmethode zoals espresso of V60"},
+  {"nr": "84", "hobby": "Brood bakken", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "licht actief", "kosten": "laag", "groep_alleen": "alleen", "categorie": "eten en drinken", "tijdsinvestering": "lang", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Bloem, gist, oven"},
+  {"nr": "85", "hobby": "Barbecueën", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "buiten", "activiteitsniveau": "licht actief", "kosten": "hoog", "groep_alleen": "groep", "categorie": "eten en drinken", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "ja", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Barbecue, kolen of gas, vlees of groente"},
+  {"nr": "86", "hobby": "Inmaken", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "licht actief", "kosten": "laag", "groep_alleen": "alleen", "categorie": "eten en drinken", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Potten, fruit of groente, suiker of azijn"},
+  {"nr": "87", "hobby": "Postzegels verzamelen", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "laag", "groep_alleen": "alleen", "categorie": "verzamelen", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Album, pincet, postzegels"},
+  {"nr": "88", "hobby": "Munten verzamelen", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "middel", "groep_alleen": "alleen", "categorie": "verzamelen", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Muntenalbum, munten"},
+  {"nr": "89", "hobby": "Modelbouw", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "middel", "groep_alleen": "alleen", "categorie": "techniek", "tijdsinvestering": "lang", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Bouwdoos, lijm, verf, klein gereedschap"},
+  {"nr": "90", "hobby": "Programmeren", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "geen", "groep_alleen": "alleen", "categorie": "techniek", "tijdsinvestering": "lang", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "uitdagen", "digitaal": "digitaal", "benodigdheden": "Computer, editor, leermateriaal"},
+  {"nr": "91", "hobby": "Elektronica knutselen", "instapniveau": "moeilijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "middel", "groep_alleen": "alleen", "categorie": "techniek", "tijdsinvestering": "lang", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "uitdagen", "digitaal": "beiden", "benodigdheden": "Soldeerbout, componenten, microcontroller"},
+  {"nr": "92", "hobby": "3D-printen", "instapniveau": "moeilijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "techniek", "tijdsinvestering": "lang", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "uitdagen", "digitaal": "digitaal", "benodigdheden": "3D-printer, filament, ontwerpsoftware"},
+  {"nr": "93", "hobby": "Drones vliegen", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "buiten", "activiteitsniveau": "licht actief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "techniek", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "uitdagen", "digitaal": "digitaal", "benodigdheden": "Drone, open ruimte, kennis van regels"},
+  {"nr": "94", "hobby": "RC-auto's", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "buiten", "activiteitsniveau": "licht actief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "techniek", "tijdsinvestering": "gemiddeld", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "RC-auto, afstandsbediening, accu's, baan"},
+  {"nr": "95", "hobby": "Auto's/motoren restaureren", "instapniveau": "moeilijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "licht actief", "kosten": "hoog", "groep_alleen": "alleen", "categorie": "techniek", "tijdsinvestering": "lang", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Voertuig, gereedschap, werkplaats, onderdelen"},
+  {"nr": "96", "hobby": "Kaarten/figuren verzamelen", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "middel", "groep_alleen": "groep", "categorie": "verzamelen", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "ja", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Kaarten of figuren, map of vitrine, ruilpartners"},
+  {"nr": "97", "hobby": "Lezen", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "beiden", "activiteitsniveau": "inactief", "kosten": "laag", "groep_alleen": "alleen", "categorie": "overig", "tijdsinvestering": "lang", "locatie": "beiden", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "ontspannen", "digitaal": "beiden", "benodigdheden": "Boeken, bibliotheekpas"},
+  {"nr": "98", "hobby": "Reizen", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "beiden", "activiteitsniveau": "licht actief", "kosten": "hoog", "groep_alleen": "groep", "categorie": "overig", "tijdsinvestering": "lang", "locatie": "op locatie", "weerafhankelijk": "ja", "resultaat": "nee", "doel": "ontspannen", "digitaal": "analoog", "benodigdheden": "Budget, vervoer, verblijf"},
+  {"nr": "99", "hobby": "Vrijwilligerswerk", "instapniveau": "makkelijk", "sport": "nee", "binnen_buiten": "beiden", "activiteitsniveau": "licht actief", "kosten": "geen", "groep_alleen": "groep", "categorie": "overig", "tijdsinvestering": "lang", "locatie": "op locatie", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "uitdagen", "digitaal": "analoog", "benodigdheden": "Een organisatie, tijd"},
+  {"nr": "100", "hobby": "Een taal leren", "instapniveau": "gemiddeld", "sport": "nee", "binnen_buiten": "binnen", "activiteitsniveau": "inactief", "kosten": "laag", "groep_alleen": "alleen", "categorie": "overig", "tijdsinvestering": "gemiddeld", "locatie": "thuis", "weerafhankelijk": "nee", "resultaat": "nee", "doel": "uitdagen", "digitaal": "beiden", "benodigdheden": "App of lesmateriaal, oefenpartner"}
+]
+</script>
+
+<script>
+"use strict";
+
+const HOBBIES = JSON.parse(document.getElementById("hobbies-data").textContent);
+
+const ANY = "maakt niet uit";
+const LEVELS = ["makkelijk", "gemiddeld", "moeilijk"];
+const COSTS = ["geen", "laag", "middel", "hoog"];
+const TIMES = ["kort", "gemiddeld", "lang"];
+const CATEGORIES = [
+  "creatief", "muziek en podium", "sport en beweging", "natuur", "spel en puzzel",
+  "eten en drinken", "techniek", "verzamelen", "overig",
+];
+// Ordinal questions: a hobby at or below the chosen level also fits.
+const ORDINAL = { instapniveau: LEVELS, kosten: COSTS, tijdsinvestering: TIMES };
+// A hobby valued "beiden" fits every answer for these questions.
+const FLEXIBLE = ["binnen_buiten", "locatie", "digitaal"];
+
+// Same questions, options and scoring rules as src/hobby_picker/logic.py.
+const QUESTIONS = [
+  { key: "instapniveau", text: "Hoe moeilijk mag het beginnen zijn?", options: LEVELS },
+  { key: "sport", text: "Wil je een sport beoefenen?", options: ["ja", "nee", ANY] },
+  { key: "binnen_buiten", text: "Wil je binnen of buiten hobbyen?", options: ["binnen", "buiten", "beiden"] },
+  { key: "activiteitsniveau", text: "Hoe actief wil je zijn?", options: ["inactief", "licht actief", "actief"] },
+  { key: "kosten", text: "Wat is je maximale budget?", options: COSTS },
+  { key: "groep_alleen", text: "Wil je alleen of in een groep hobbyen?", options: ["alleen", "groep", ANY] },
+  { key: "categorie", text: "Waar word je blij van?", options: CATEGORIES },
+  {
+    key: "tijdsinvestering",
+    text: "Hoeveel tijd wil je per keer kwijt zijn? (kort: tot een half uur, gemiddeld: 1 tot 2 uur, lang: een halve dag of meer)",
+    options: TIMES,
+  },
+  { key: "locatie", text: "Wil je het thuis doen, of ga je er graag voor op pad?", options: ["thuis", "op locatie", ANY] },
+  { key: "weerafhankelijk", text: "Mag het weer je plannen bepalen?", options: ["ja", "nee", ANY] },
+  { key: "resultaat", text: "Wil je iets tastbaars overhouden, zoals een product of een kunstwerk?", options: ["ja", "nee", ANY] },
+  { key: "doel", text: "Wil je ontspannen of jezelf uitdagen?", options: ["ontspannen", "uitdagen"] },
+  { key: "digitaal", text: "Heb je zin in iets met een scherm of liever analoog?", options: ["digitaal", "analoog", ANY] },
+];
+const MAX_SCORE = QUESTIONS.length;
+
+function matches(key, hobbyValue, answer) {
+  if (answer === ANY) return true;
+  if (key in ORDINAL) {
+    return ORDINAL[key].indexOf(hobbyValue) <= ORDINAL[key].indexOf(answer);
+  }
+  if (FLEXIBLE.includes(key)) {
+    return hobbyValue === "beiden" || answer === "beiden" || hobbyValue === answer;
+  }
+  return hobbyValue === answer;
+}
+
+function score(hobby, answers) {
+  return QUESTIONS.reduce((sum, q) => sum + (matches(q.key, hobby[q.key], answers[q.key]) ? 1 : 0), 0);
+}
+
+function shuffle(items) {
+  const copy = items.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+// Best n hobbies; ties are broken randomly (shuffle first, then a stable sort on score).
+function topN(hobbies, answers, n = 3) {
+  return shuffle(hobbies)
+    .map((hobby) => ({ hobby, points: score(hobby, answers) }))
+    .sort((a, b) => b.points - a.points)
+    .slice(0, n);
+}
+
+// --- tiny DOM helper -----------------------------------------------------------------------
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(props)) {
+    if (name === "class") node.className = value;
+    else if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
+    else node[name] = value;
+  }
+  for (const child of children) node.append(child);
+  return node;
+}
+
+// --- state and pages -----------------------------------------------------------------------
+const app = document.getElementById("app");
+let step = -1; // -1 = start, 0..n-1 = questions, n = result
+let answers = {};
+
+function go(newStep) {
+  step = newStep;
+  render();
+}
+
+function render() {
+  app.replaceChildren();
+  let heading;
+  if (step < 0) heading = renderStart();
+  else if (step < QUESTIONS.length) heading = renderQuestion(QUESTIONS[step]);
+  else heading = renderResult();
+  heading.tabIndex = -1;
+  heading.focus();
+}
+
+function renderStart() {
+  const title = el("h1", {}, "Get a hobby");
+  app.append(
+    el("div", { class: "start" },
+      title,
+      el("p", { class: "muted" }, "Beantwoord een paar vragen en krijg je top 3."),
+      el("button", { class: "primary", type: "button", onclick: () => go(0) }, "Volgende"),
+    ),
+  );
+  return title;
+}
+
+function renderQuestion(question) {
+  const next = el("button", { class: "primary", type: "button", disabled: !answers[question.key],
+    onclick: () => go(step + 1) }, "Volgende");
+
+  const legend = el("legend", {}, question.text);
+  const fieldset = el("fieldset", {}, legend);
+  for (const option of question.options) {
+    const radio = el("input", {
+      type: "radio", name: question.key, value: option, checked: answers[question.key] === option,
+      onchange: () => { answers[question.key] = option; next.disabled = false; },
+    });
+    fieldset.append(el("label", { class: "option" }, radio, option));
+  }
+
+  app.append(
+    el("p", { class: "muted" }, `Vraag ${step + 1} van ${QUESTIONS.length}`),
+    fieldset,
+    el("div", { class: "nav" },
+      el("button", { type: "button", onclick: () => go(step - 1) }, "Vorige"),
+      next,
+    ),
+  );
+  return legend;
+}
+
+function renderResult() {
+  const title = el("h2", {}, "Jouw top 3");
+  app.append(title);
+  topN(HOBBIES, answers).forEach(({ hobby, points }, index) => {
+    const tags = [
+      `instap: ${hobby.instapniveau}`, `kosten: ${hobby.kosten}`, hobby.binnen_buiten,
+      hobby.activiteitsniveau, hobby.groep_alleen, hobby.sport === "ja" ? "sport" : "geen sport",
+      hobby.categorie, `tijd: ${hobby.tijdsinvestering}`, hobby.locatie, hobby.doel,
+      hobby.digitaal,
+    ];
+    app.append(
+      el("article", { class: "hobby" },
+        el("h3", {}, `${index + 1}. ${hobby.hobby}`),
+        el("div", { class: "score" }, `Score: ${points} van ${MAX_SCORE}`),
+        el("ul", { class: "tags" }, ...tags.map((t) => el("li", {}, t))),
+        el("div", { class: "muted" }, `Nodig: ${hobby.benodigdheden}`),
+      ),
+    );
+  });
+  app.append(
+    el("div", { class: "restart" },
+      el("button", { type: "button", onclick: () => { answers = {}; go(-1); } }, "Opnieuw"),
+    ),
+  );
+  return title;
+}
+
+render();
+</script>
+</body>
+</html>
