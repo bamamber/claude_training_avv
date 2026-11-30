@@ -99,6 +99,12 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+// Replace the page content. Empty slots (null, undefined, false) are skipped: handing them to
+// replaceChildren directly would write the text "null" on the page.
+function render(...nodes) {
+  app.replaceChildren(...nodes.filter((node) => node !== null && node !== undefined && node !== false));
+}
+
 function uuid() {
   if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
   return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
@@ -183,7 +189,7 @@ function route() {
 
 function showFatal(error) {
   view = "error";
-  app.replaceChildren(
+  render(
     el("h1", {}, "Doelolingo"),
     el("div", { class: "box error-box", role: "alert" }, error.message),
     el("p", {}, el("a", { href: "#/" }, "Terug naar je doelen")),
@@ -198,7 +204,7 @@ async function showList() {
   try { goals = await api("GET", "/api/goals"); } catch (error) { return showFatal(error); }
 
   const title = el("h1", {}, "Doelolingo");
-  app.replaceChildren(
+  render(
     el("div", { class: "between" },
       el("div", {}, title, el("p", { class: "muted" }, "Splits een groot doel op in kleine stappen.")),
       el("button", { class: "primary", type: "button", onclick: () => { location.hash = "#/new"; } }, "Nieuw doel"),
@@ -341,7 +347,7 @@ async function showNew() {
     const saveButton = el("button", { class: "primary", type: "button" }, "Opslaan");
     saveButton.addEventListener("click", () => save(saveButton));
 
-    app.replaceChildren(
+    render(
       el("p", {}, el("a", { href: "#/" }, "← Terug naar je doelen")),
       heading,
       messages.length
@@ -473,7 +479,7 @@ async function showGoal(goalId) {
   }));
   newMilestoneTitle.addEventListener("keydown", (e) => { if (e.key === "Enter") addMilestone(); });
 
-  app.replaceChildren(
+  render(
     el("p", {}, el("a", { href: "#/" }, "← Terug naar je doelen")),
     heading,
     el("p", {}, el("strong", {}, "Waarom: "), goal.reason),

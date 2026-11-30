@@ -185,6 +185,14 @@ def test_page_never_writes_user_text_as_html():  # NFR-005
     assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write", script)
 
 
+def test_page_content_is_only_replaced_through_the_null_safe_helper():
+    # Passing null to replaceChildren writes the text "null" on the page, so only render() may
+    # call it, and render() filters the empty slots out.
+    html = INDEX_HTML.read_text(encoding="utf-8")
+    assert html.count("app.replaceChildren(") == 1
+    assert "nodes.filter(" in html[html.index("function render(") :][:300]
+
+
 def test_page_covers_the_spec_screens():
     html = Path(INDEX_HTML).read_text(encoding="utf-8")
     for text in (
